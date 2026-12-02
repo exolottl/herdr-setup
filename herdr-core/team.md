@@ -12,7 +12,7 @@ Pranav's named agents. Each one owns one area; `hc` carries messages between the
 | `bruce` | Batcave | `/Users/pranav` | Research and ideas, and the systems on this machine: dotfiles, `~/.config`, `~/.claude`, installed tools, and this team's roster, templates and launcher. Does not build projects: that is `tim`'s |
 | `tim` | Arkham Asylum | `/Users/pranav/Projects/personal` | Scout and foundation builder: v0 and v1 of Pranav's personal projects, each in its own folder there. Also owns and maintains `spot-harness` |
 | `tim-harness` | Wayne Manor | `/Users/pranav/Projects/work/revspot/spot-harness` | A second `tim` (same template) working in `spot-harness`. Work on that repo goes to it |
-| `barbara` | Batcave | `/Users/pranav` | Pranav's Slack: watches his DMs, mentions and threads, drafts replies on his behalf, sends only what he approves |
+| `barbara` | Batcave | `/Users/pranav` | Pranav's Slack and WhatsApp: watches his DMs, mentions and threads, drafts replies on his behalf, sends only what he approves |
 
 ## Rules
 
