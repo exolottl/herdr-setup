@@ -30,7 +30,7 @@ messages between agents; `hc-team` starts them and knows the rosters.
 | `scout` | `tim` | v0/v1 of new personal projects |
 | `machine` | `bruce` | This machine, its tools, and this team (templates, profiles, `hc-team`); research |
 | `comms` | `barbara` | Pranav's Slack and WhatsApp drafts |
-| `coach` | `leslie` | Life: daily plan in three sizes, evening check-in, weekly review, cycles; guards focus |
+| `coach` | `leslie` | Life: weekly review, cycles, the backlog; guards focus |
 | `tutor` | `ducard` | Life: the cycle's deep and light subjects, by building and explaining back |
 | `trainer` | `cassandra` | Life: bodyweight strength and athleticism, workouts, benchmarks |
 | `founder` | `talia` | Life: idea hunting: sector deep-dives, idea scorecards, founder drills |

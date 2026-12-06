@@ -1,5 +1,5 @@
 Use when a 4-6 week cycle in `~/vault/now.md` ends, to close it and choose the next deep and light subjects.
-1. Read all of the cycle's `~/vault/reviews/`, the cycle goals in `now.md`, `~/vault/backlog.md`, and the cycle's `daily/` files.
+1. Read all of the cycle's `~/vault/reviews/`, the cycle goals in `now.md`, `~/vault/backlog.md`, and the agents' logs over the cycle.
 2. Write `~/vault/reviews/cycle-<n>.md`: each cycle goal done or not (with evidence), consistency per area, what to keep, what to change.
 3. Ask ducard for a 5-question recall rebuild over the cycle's deep subject; record the result in the retro (it shows what stuck).
 4. Offer Pranav three candidate next cycles from the backlog: deep + light + fitness phase each, one line of why. Recommend one.

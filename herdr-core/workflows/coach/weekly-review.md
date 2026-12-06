@@ -1,5 +1,5 @@
 Use every Sunday ("review") to close the week and set next week's targets.
-1. Read the week's `~/vault/daily/` files and `~/vault/now.md`.
+1. Read `~/vault/now.md` and the week's entries in `~/vault/learn/*/log.md`, `~/vault/fitness/log.md`, `~/vault/business/` (new files) and `scoreboard.md`.
 2. Ask ducard, cassandra and talia for one line each on the week (`hc send <name> "Weekly review: one line on the week, and the next step you'd plan. Reply with hc send leslie."`, then `hc wait`). Skip any not running.
 3. Write `~/vault/reviews/<YYYY>-W<ww>.md`: days checked in per area; what moved (builds, write-ups, benchmarks, ideas scored or killed); what slipped and the honest reason in one line; the "learned" lines of the week, collected.
 4. Ask Pranav one question: the single biggest blocker this week, and what would make next week 20% easier.
