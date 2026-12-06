@@ -9,7 +9,7 @@ import { theme, exec, checking, props, closeOverlay } from "herdr";
 const CORE = "/Users/pranav/.config/herdr-core";
 const HC_TEAM = "/Users/pranav/.local/bin/hc-team";
 // Roles in team.md order; templates not listed here follow, by name.
-const ROLE_ORDER = ["lead", "backend", "frontend", "dev", "reviewer", "qa", "planner", "builder", "scout", "machine", "comms"];
+const ROLE_ORDER = ["lead", "backend", "frontend", "dev", "reviewer", "qa", "planner", "builder", "scout", "machine", "comms", "coach", "tutor", "trainer", "founder"];
 const rank = (r) => (ROLE_ORDER.indexOf(r) + 1 || 99);
 
 const fail = (e) => ({ code: 1, stdout: "", stderr: String(e) });

@@ -46,6 +46,11 @@ ROLES = {
     "qa":       ("renee",   "reproduces bugs, writes and runs tests"),
     "planner":  ("lucius",  "turns an idea into PRD.md after reading the code; never edits code"),
     "builder":  ("robin",   "factory: one task, own worktree, one-commit draft PR"),
+    # life: learning, fitness and the business hunt, run from the vault (~/vault)
+    "coach":    ("leslie",  "daily plan in three sizes, evening check-in, weekly review, cycles; guards focus"),
+    "tutor":    ("ducard",  "the deep and light subjects: build/solve sessions, explain-it-back, recall rebuilds"),
+    "trainer":  ("cassandra", "bodyweight strength and athleticism: program, workouts, benchmarks"),
+    "founder":  ("talia",   "idea hunting: sector deep-dives, idea scorecards, founder-skill drills"),
 }
 
 

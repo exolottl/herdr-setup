@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Today",
+  "palette": [
+    {
+      "title": "Today: plan, streaks, check-in",
+      "command": "mod.open",
+      "args": { "name": "today" },
+      "words": "today plan streak checkin check-in coach leslie habits learn fitness business cycle life"
+    }
+  ],
+  "overlay": { "kind": "window", "key": "today", "width": 0.62, "height": 0.8 }
+}

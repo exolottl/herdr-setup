@@ -1,0 +1,19 @@
+{
+  "name": "life",
+  "root": "~/vault",
+  "space": "Belfry",
+  "autostart": true,
+  "repos": {
+    "vault": {
+      "path": "~/vault", "kind": "notes", "stack": ["markdown"], "github": "exolottl/vault",
+      "base": "main", "bases": ["main"],
+      "check": { "stats": "life-stats", "note": "commit vault changes, never push: life-nudge backs it up nightly" }
+    }
+  },
+  "agents": [
+    { "name": "leslie", "role": "coach", "cwd": "~/vault", "owns": ["vault"], "tab": "Leslie" },
+    { "name": "ducard", "role": "tutor", "cwd": "~/vault", "tab": "Ducard" },
+    { "name": "cassandra", "role": "trainer", "cwd": "~/vault", "tab": "Cassandra" },
+    { "name": "talia", "role": "founder", "cwd": "~/vault", "tab": "Talia" }
+  ]
+}

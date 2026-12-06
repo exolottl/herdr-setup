@@ -30,6 +30,10 @@ messages between agents; `hc-team` starts them and knows the rosters.
 | `scout` | `tim` | v0/v1 of new personal projects |
 | `machine` | `bruce` | This machine, its tools, and this team (templates, profiles, `hc-team`); research |
 | `comms` | `barbara` | Pranav's Slack and WhatsApp drafts |
+| `coach` | `leslie` | Life: daily plan in three sizes, evening check-in, weekly review, cycles; guards focus |
+| `tutor` | `ducard` | Life: the cycle's deep and light subjects, by building and explaining back |
+| `trainer` | `cassandra` | Life: bodyweight strength and athleticism, workouts, benchmarks |
+| `founder` | `talia` | Life: idea hunting: sector deep-dives, idea scorecards, founder drills |
 
 The first agent of a role takes the plain name. Another copy carries a suffix naming its project or repo:
 `jason-shop`, `dick-admin`, `tim-harness`. Your exact name and teammates are in your first message.
@@ -93,6 +97,8 @@ Saved procedures live in `~/.config/herdr-core/workflows/`:
 - **Fixing one:** when a saved step is wrong or out of date, correct the file and tell Pranav what changed.
 - `shared/` and the role folders belong to `bruce`; a project's folder to its lead. Send them what
   belongs there.
+
+The life agents work in the `life` project from Pranav's private vault (`~/vault`); its `CONTEXT.md` says how.
 
 ## Starting agents (for Pranav)
 

@@ -60,7 +60,8 @@
     "ctrl-9": "space.select:9",
     "cmd-shift-f": "mod.open:factory",
     "cmd-shift-r": "mod.open:prd",
-    "cmd-shift-h": "mod.open:handbook"
+    "cmd-shift-h": "mod.open:handbook",
+    "cmd-shift-t": "mod.open:today"
   },
   "terminal": {
     "cmd-f": "terminal.search",
