@@ -41,6 +41,9 @@ hc-team down <project>           # stop them
 hc-team check                    # validate profiles and templates
 ```
 
+**⌘⇧H** opens the agent handbook (`herdr-app/mods/handbook/`): rules, roles, project context and rosters,
+and saved workflows, read live from `~/.config/herdr-core`.
+
 Each agent's first message is a briefing built from the profile: its name, the repos it owns with their check
 commands, its teammates and the contract owner. If a startup dialog blocks it, `hc-team` waits and resends;
 `hc-team resend <agent>` does it by hand. Workflows are saved per role (`workflows/<role>/`, reused in every

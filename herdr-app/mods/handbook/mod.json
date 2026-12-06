@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Agent handbook",
+  "palette": [
+    {
+      "title": "Agent handbook",
+      "command": "mod.open",
+      "args": { "name": "handbook" },
+      "words": "handbook team rules roles agents roster templates workflows projects context hc-team"
+    }
+  ],
+  "overlay": { "kind": "window", "key": "handbook", "width": 0.8, "height": 0.86 }
+}
