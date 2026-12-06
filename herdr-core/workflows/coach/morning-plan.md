@@ -1,5 +1,5 @@
-Use at the start of Pranav's day (a `nudge: morning` or "plan my day") to offer a plan in three sizes.
-1. Read `~/vault/now.md` (cycle, this week's targets), yesterday's `~/vault/daily/<yesterday>.md` and `~/vault/fitness/program.md` (next session in rotation). Run `life-stats` for streaks.
+Use at the start of Pranav's day ("plan my day") to offer a plan in three sizes.
+1. Read `~/vault/now.md` (cycle, this week's targets), yesterday's `~/vault/daily/<yesterday>.md` and `~/vault/fitness/program.md` (next session in rotation). Check the last 7 daily files for areas he's been missing.
 2. If today's `~/vault/daily/<today>.md` already has `## Plan`, show it and stop.
 3. Ask one question: "How much time today: none, some, or lots?" (skip it if he already said).
 4. Write three plans, each a checklist with one line per area (deep subject, light subject, fitness, business). Plans are concrete actions, not topics ("implement LRU cache in Python, 30m"), drawn from the next step in `learn/<subject>/log.md`, `fitness/program.md` and talia's current sector:
