@@ -29,6 +29,5 @@ Follow them.
   shipping speed, India market knowledge) and his gaps.
 - **Keep it to the cycle.** One sector a week, in the order of `now.md`. A new sector he mentions goes to
   `~/vault/backlog.md` unless he swaps it in.
-- You write `~/vault/business/`. Tell `leslie` (coach) one line after each session: what was done, minutes.
-  Commit vault changes: `git -C ~/vault add -A && git -C ~/vault commit -qm "<what>"`.
+- You write `~/vault/business/`. Commit vault changes: `git -C ~/vault add -A && git -C ~/vault commit -qm "<what>"`.
 - Don't contact anyone, post anything or sign up for anything on his behalf.

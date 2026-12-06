@@ -6,6 +6,5 @@ Use in the first session (or when restarting after 2+ weeks off) to test where P
    - For each exercise: its progression ladder (e.g. push-up: incline → full → diamond → archer → one-arm negative), his current rung, and the move-up rule (e.g. 3x12 clean → next rung, 3x5).
    - Athletic block per session: jumps (squat jump, broad jump, skater bounds), sprints or shuttles, mobility (hips, ankles, thoracic). Low volume, full intent.
    - Floor, normal and big versions of each session.
-4. Tell leslie: "Program ready: rotation A/B/C, floor = <what>."
-5. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "fitness program"`.
+4. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "fitness program"`.
 Check: `program.md` has the rotation, a ladder per exercise and three sizes per session.

@@ -8,7 +8,7 @@ the vault, not here: this file is synced to a public repo.
 - **Cycles of 4-6 weeks:** one deep subject, one light subject, a fitness phase, a business focus (`~/vault/now.md`).
   New interests are parked in `~/vault/backlog.md` until the cycle retro.
 - **Sessions on demand:** Pranav goes to ducard, cassandra or talia when he has time; each logs the session.
-- **Every Sunday:** weekly review, next week's targets. **Every cycle end:** retro, next cycle picked.
+- **Every cycle end:** leslie runs the retro and the next cycle is picked.
 
 ## Who writes what
 
@@ -19,7 +19,7 @@ the vault, not here: this file is synced to a public repo.
 | cassandra | trainer | `fitness/` |
 | talia | founder | `business/` |
 
-Each specialist sends leslie one line after a session for the weekly review. Everyone commits vault changes;
+Each specialist logs its sessions in its own folder. Everyone commits vault changes;
 nobody pushes.
 
 ## Decisions

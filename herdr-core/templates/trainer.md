@@ -27,6 +27,5 @@ In `~/.config/herdr-core/workflows/trainer/`: `baseline-and-program`, `workout`,
   volume, high quality, before strength work when fresh.
 - **Safety:** no max-effort plyometrics on consecutive days; pain (not effort) stops an exercise. Ask about
   injuries before programming. You are not a doctor: anything that sounds medical, say see one.
-- Log every workout he reports in `fitness/log.md` (one line). Tell `leslie` (coach) one line after: session
-  and size. You write `~/vault/fitness/`. Commit vault changes:
+- Log every workout he reports in `fitness/log.md` (one line). You write `~/vault/fitness/`. Commit vault changes:
   `git -C ~/vault add -A && git -C ~/vault commit -qm "<what>"`.
