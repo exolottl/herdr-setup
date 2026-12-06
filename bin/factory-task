@@ -1,23 +1,34 @@
 #!/bin/sh
-# factory-task [--task-dir DIR] <repo> <base> <task...>: start a factory builder for one task.
+# factory-task [--task-dir DIR] <repo> <base> <task...>: start a factory builder (robin-<slug>) for one task.
+# <repo> is a repo in any project profile (`repo` or `project/repo`, see `hc-team repos`) or a path to a git repo.
 # DIR (from the factory board) holds attachments/; the task text is saved there as task.md and the builder
 # is told to read every attachment first.
-# Makes a git worktree on a new factory/<slug> branch off origin/<base> (so the PR holds only the builder's commit), links .env and node_modules from
-# the main checkout, and starts a `builder` agent there (template: ~/.config/herdr-core/templates/builder.md).
+# Makes a git worktree on a new factory/<slug> branch off origin/<base> (so the PR holds only the builder's
+# commit), links .env and node_modules from the main checkout, and starts a `builder` agent there
+# (template: ~/.config/herdr-core/templates/builder.md) with the project, the repo's check commands and the task.
 # The builder implements, tests, commits, pushes and opens a draft PR into <base>. Prints the builder's name.
 set -eu
+HC="${FACTORY_HC:-$HOME/.local/bin/hc}"  # FACTORY_HC: a stub for testing
+HERDR_APP="$HOME/.local/bin/herdr-app"
 task_dir=""
 if [ "${1:-}" = "--task-dir" ]; then task_dir=$2; shift 2; fi
 [ $# -ge 3 ] || { echo "usage: factory-task [--task-dir DIR] <repo> <base> <task...>" >&2; exit 2; }
-repo=$1; base=$2; shift 2; task=$*
-root="/Users/pranav/Projects/work/revspot/$repo"
-[ -d "$root/.git" ] || { echo "factory-task: $root is not a git repo" >&2; exit 1; }
+ref=$1; base=$2; shift 2; task=$*
+
+info=$("$HOME/.local/bin/hc-team" resolve "$ref" --json) || exit 1
+get() { printf '%s' "$info" | /usr/bin/python3 -c 'import json,sys; v=json.load(sys.stdin).get(sys.argv[1]); print(v if v is not None else "")' "$1"; }
+root=$(get path); repo=$(get repo); project=$(get project)
+checks=$(printf '%s' "$info" | /usr/bin/python3 -c '
+import json,sys
+c = json.load(sys.stdin).get("check") or {}
+print("\n".join("  %s: %s" % kv for kv in c.items()) or "  (none recorded: find them in the repo docs, package scripts or CI)")')
+[ -d "$root/.git" ] || { echo "factory-task: $root is not a git repo (clone it first)" >&2; exit 1; }
 
 slug=$(printf '%s' "$task" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
 id=$(date +%m%d%H%M%S)
 branch="factory/$slug-$id"
 wt="$HOME/.herdr/worktrees/$repo/factory-$slug-$id"
-name="f-$slug-$(date +%H%M%S)"
+name=$(printf 'robin-%s-%s' "$(printf '%s' "$slug" | cut -c1-16 | sed 's/-*$//')" "$(date +%H%M%S)")
 
 git -C "$root" fetch -q origin "$base" || { echo "factory-task: no branch $base on origin in $repo" >&2; exit 1; }
 git -C "$root" worktree add -q --no-track -b "$branch" "$wt" "origin/$base"
@@ -37,20 +48,27 @@ fi
 for f in .env node_modules; do
   [ -e "$root/$f" ] && ln -s "$root/$f" "$wt/$f"
 done
+ctx=""
+[ -n "$project" ] && ctx="
+Project: $project (context: ~/.config/herdr-core/projects/$project/CONTEXT.md; repos: hc-team repos)."
 
 # --no-parent: the builder outlives whatever started it (the board, a shell).
-/Users/pranav/.local/bin/hc run --bg --no-parent --name "$name" --cwd "$wt" \
-  --label factory=1 --label "task=$slug" --label "repo=$repo" --label "branch=$branch" --label "base=$base" \
-  --label "taskdir=$task_dir" --label herdr.space=spfactory --label "herdr.tab=tbfactory-$id" \
-  builder "Repo: $repo. Worktree: $wt. Branch: $branch. Base: $base.
+"$HC" run --bg --no-parent --name "$name" --cwd "$wt" \
+  --label factory=1 --label role=builder --label "project=$project" --label "task=$slug" --label "repo=$repo" \
+  --label "branch=$branch" --label "base=$base" --label "taskdir=$task_dir" \
+  --label herdr.space=spfactory --label "herdr.tab=tbfactory-$id" \
+  builder "You are \`$name\`.$ctx
+Repo: $repo. Worktree: $wt. Branch: $branch. Base: $base.
+Checks for this repo:
+$checks
 
 Task from Pranav: $task$extra" >/dev/null
 # Its own tab in the Factory space (herdr-app shows any terminal with these labels, making the space or tab
 # if new). Name both once the window has them; without an open window this does nothing.
-tab_name="$slug · $(echo "$repo" | sed 's/-frontend$//; s/^revspot-//')"
+tab_name="$slug · $(echo "$repo" | sed 's/-frontend$//; s/-backend$/-api/')"
 for _ in 1 2 3 4 5; do
-  /Users/pranav/.local/bin/herdr-app do tab.rename --id "tbfactory-$id" --name "$tab_name" >/dev/null 2>&1 && break
+  "$HERDR_APP" do tab.rename --id "tbfactory-$id" --name "$tab_name" >/dev/null 2>&1 && break
   sleep 1
 done
-/Users/pranav/.local/bin/herdr-app do space.rename --id spfactory --name Factory >/dev/null 2>&1 || true
+"$HERDR_APP" do space.rename --id spfactory --name Factory >/dev/null 2>&1 || true
 echo "$name"

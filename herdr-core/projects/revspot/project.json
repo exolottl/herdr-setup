@@ -1,0 +1,42 @@
+{
+  "name": "revspot",
+  "root": "~/Projects/work/revspot",
+  "space": "Wayne Manor",
+  "autostart": true,
+  "contract_owner": "jason",
+  "repos": {
+    "revspot-backend": {
+      "path": "~/Projects/work/revspot/revspot-backend", "kind": "backend", "stack": ["python"],
+      "github": "revspot/revspot-backend", "base": "master", "bases": ["beta", "dev", "staging", "master"],
+      "check": {
+        "test": "env $(grep -v '^#' .env | xargs) .venv/bin/pytest <test files> -v",
+        "note": "only the test files covering what you changed: the whole suite can reach real databases"
+      }
+    },
+    "revspot-mcp": {
+      "path": "~/Projects/work/revspot/revspot-mcp", "kind": "backend", "github": "revspot/revspot-mcp",
+      "base": "main", "bases": ["main"], "check": {}
+    },
+    "launchpad-frontend": {
+      "path": "~/Projects/work/revspot/launchpad-frontend", "kind": "frontend", "stack": ["node/npm"],
+      "github": "revspot/launchpad-frontend", "base": "main", "bases": ["beta", "dev", "staging", "main"],
+      "check": { "lint": "npm run lint", "test": "npm test (if the script exists)", "build": "npm run build" }
+    },
+    "admin-frontend": {
+      "path": "~/Projects/work/revspot/admin-frontend", "kind": "frontend", "stack": ["node/npm"],
+      "github": "revspot/admin-frontend", "base": "main", "bases": ["beta", "dev", "staging", "main"],
+      "check": { "lint": "npm run lint", "test": "npm test (if the script exists)", "build": "npm run build" }
+    },
+    "spot-harness": {
+      "path": "~/Projects/work/revspot/spot-harness", "kind": "dev", "github": "revspot/spot-harness",
+      "base": "main", "bases": ["beta", "staging", "main", "master"], "check": {}
+    }
+  },
+  "agents": [
+    { "name": "jason", "role": "backend", "repo": "revspot-backend", "owns": ["revspot-backend", "revspot-mcp"], "tab": "Backend" },
+    { "name": "dick", "role": "frontend", "repo": "launchpad-frontend", "tab": "Launchpad" },
+    { "name": "dick-admin", "role": "frontend", "repo": "admin-frontend", "tab": "Admin" },
+    { "name": "tim-harness", "role": "dev", "repo": "spot-harness", "tab": "Harness" },
+    { "name": "alfred", "role": "lead", "cwd": "~/Projects/work/revspot", "tab": "Alfred", "manual": true }
+  ]
+}

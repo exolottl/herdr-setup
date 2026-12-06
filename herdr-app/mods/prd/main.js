@@ -11,13 +11,26 @@ import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, TextView } from "gpui-base";
 import { terminals, agents, theme, run, exec, hc, checking, window, appHome, pickFiles, props, closeOverlay } from "herdr";
 
-const REPOS = ["launchpad-frontend", "admin-frontend", "revspot-backend", "spot-harness"];
-const BASES = {
-  "launchpad-frontend": ["beta", "dev", "staging", "main"],
-  "admin-frontend": ["beta", "dev", "staging", "main"],
-  "revspot-backend": ["beta", "dev", "staging", "master"],
-  "spot-harness": ["beta", "staging", "main", "master"],
-};
+// Repos come from the project profiles (`hc-team repos --json`), loaded when the board opens: every cloned
+// repo can be read by a planner; building needs it on GitHub. Backend repos build first.
+const HC_TEAM = "/Users/pranav/.local/bin/hc-team";
+let REPOS = [];  // repo ids: the repo's name, or project/repo when two projects share a name
+let BASES = {};  // id -> PR base branches, the profile's default first
+let INFO = {};   // id -> { path, kind, project, github }
+async function loadProfiles() {
+  const r = await exec(HC_TEAM, ["repos", "--json"]);
+  if (r.code !== 0) throw new Error(`hc-team repos: ${firstLine(r)}`);
+  const rows = JSON.parse(r.stdout || "[]").filter((x) => x.exists);
+  const n = {};
+  for (const x of rows) n[x.repo] = (n[x.repo] ?? 0) + 1;
+  REPOS = []; BASES = {}; INFO = {};
+  for (const x of rows) {
+    const id = n[x.repo] > 1 ? `${x.project}/${x.repo}` : x.repo;
+    REPOS.push(id);
+    BASES[id] = [x.base, ...x.bases.filter((b) => b !== x.base)];
+    INFO[id] = x;
+  }
+}
 const HC = "/Users/pranav/.local/bin/hc";
 const HERDR_APP = "/Users/pranav/.local/bin/herdr-app";
 const FACTORY_TASK = "/Users/pranav/.local/bin/factory-task";
@@ -48,6 +61,12 @@ export default class Prd extends View {
     try { this.bases = JSON.parse(localStorage.getItem("factory.bases") ?? "{}"); } catch { this.bases = {}; }
     this.handle = cx.focus_handle();
     if (checking()) return;
+    cx.spawn(async (cx) => {
+      try { await loadProfiles(); } catch (e) { this.note = String(e.message ?? e); }
+      this.touch = new Set([...this.touch].filter((r) => REPOS.includes(r)));
+      if (!REPOS.length && !this.note) this.note = "No cloned repos in any project: hc-team init <folder>, then reopen the board.";
+      cx.notify();
+    });
     this.load(cx);
     // ponytail: rereads the selected PRD and its planner's screen every 3s while the window is open.
     cx.timer.every(3000, (cx) => { if (this.cur && window()?.visible !== false) this.refresh(cx); });
@@ -64,7 +83,7 @@ export default class Prd extends View {
   }
 
   dir(id) { return `${this.home}/${id}`; }
-  base(repo) { return BASES[repo].includes(this.bases[repo]) ? this.bases[repo] : BASES[repo][0]; }
+  base(repo) { const b = BASES[repo] ?? []; return b.includes(this.bases[repo]) ? this.bases[repo] : b[0]; }
 
   // Every PRD folder: its id, the idea's first line, and whether PRD.md exists yet.
   load(cx) {
@@ -144,7 +163,8 @@ export default class Prd extends View {
     const dir = this.dir(id);
     const s = slug(text.split("\n")[0]);
     const repos = [...this.touch];
-    const msg = `Idea from Pranav:\n${text}\n\nRepos it touches: ${repos.length ? repos.join(", ") : "not said; work it out from the idea"}.\n` +
+    const where = (r) => `${r} (${INFO[r]?.kind ?? "?"}, project ${INFO[r]?.project}, ${INFO[r]?.path})`;
+    const msg = `Idea from Pranav:\n${text}\n\nRepos it touches: ${repos.length ? repos.map(where).join("; ") : "not said; work it out from the idea (hc-team repos lists them)"}.\n` +
       `Task folder: ${dir}. Write PRD.md there.` +
       (files.length ? `\nAttachments (read every one first):\n${files.map((f) => `- ${f.path}`).join("\n")}` : "");
     this.note = "Starting a planner…";
@@ -152,7 +172,7 @@ export default class Prd extends View {
     cx.spawn(async (cx) => {
       const w = await exec("/bin/sh", ["-c", 'mkdir -p "$1" && printf "%s\\n" "$2" > "$1/idea.md"', "sh", dir, text]).catch(fail);
       if (w.code !== 0) { this.note = `Not started: ${firstLine(w)}`; cx.notify(); return; }
-      const r = await exec(HC, ["run", "--bg", "--no-parent", "--name", `prd-${s}-${id.slice(-4)}`, "--cwd", dir,
+      const r = await exec(HC, ["run", "--bg", "--no-parent", "--name", `lucius-${s.slice(0, 16).replace(/-$/, "")}-${id.slice(-4)}`, "--cwd", dir,
         "--label", "prd=1", "--label", `prddir=${dir}`, "--label", "herdr.space=spprd", "--label", `herdr.tab=tbprd-${id}`,
         "planner", msg], { timeout: 60_000 }).catch(fail);
       if (r.code !== 0) { this.note = `Not started: ${firstLine(r)}`; cx.notify(); return; }
@@ -186,7 +206,7 @@ export default class Prd extends View {
     const id = this.cur;
     const dir = this.dir(id);
     cx.spawn(async (cx) => {
-      const r = await exec(HC, ["run", "--bg", "--no-parent", "--name", `prd-${id}`, "--cwd", dir,
+      const r = await exec(HC, ["run", "--bg", "--no-parent", "--name", `lucius-${id.slice(-10)}`, "--cwd", dir,
         "--label", "prd=1", "--label", `prddir=${dir}`, "--label", "herdr.space=spprd", "--label", `herdr.tab=tbprd-${id}`,
         "planner", `Resume the PRD in ${dir}: read idea.md, attachments/ and PRD.md there, then wait for Pranav's changes.`],
         { timeout: 60_000 }).catch(fail);
@@ -198,8 +218,11 @@ export default class Prd extends View {
   // One factory builder per chosen repo, backend first, each told to build its part of PRD.md.
   build(cx) {
     const id = this.cur;
-    const repos = [...this.buildRepos].sort((a, b) => (b === "revspot-backend") - (a === "revspot-backend"));
+    const back = (r) => INFO[r]?.kind === "backend";
+    const repos = [...this.buildRepos].sort((a, b) => back(b) - back(a));
     if (!repos.length) { this.note = "Pick the repos to build in."; cx.notify(); return; }
+    const noGh = repos.filter((r) => !INFO[r]?.github);
+    if (noGh.length) { this.note = `Not on GitHub, so no PR possible: ${noGh.join(", ")}.`; cx.notify(); return; }
     const prd = `${this.dir(id)}/PRD.md`;
     this.note = `Starting ${repos.length} builder${repos.length > 1 ? "s" : ""}…`;
     cx.notify();

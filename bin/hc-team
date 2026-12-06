@@ -1,46 +1,735 @@
-#!/bin/sh
-# Start Pranav's named agents. Roles: ~/.config/herdr-core/templates/<name>.md
-# Usage: hc-team            start every agent that is not already running
-#        hc-team jason      start only that one
-# A name that is already live is refused by hc and left alone.
+#!/usr/bin/python3
+"""hc-team: Pranav's Bat-family agent team, for any project.
 
-# name|Herdr space|tab in that space (both matched by name)|folder it works in|template
-# The template is optional and defaults to the name. Space and tab names may hold spaces.
-ROSTER="
-jason|Wayne Manor|Backend|/Users/pranav/Projects/work/revspot/revspot-backend
-dick|Wayne Manor|Launchpad|/Users/pranav/Projects/work/revspot/launchpad-frontend
-dick-admin|Wayne Manor|Admin|/Users/pranav/Projects/work/revspot/admin-frontend|dick
-bruce|Batcave|Bruce|/Users/pranav
-tim|Arkham Asylum|Tim|/Users/pranav/Projects/personal
-tim-harness|Wayne Manor|Harness|/Users/pranav/Projects/work/revspot/spot-harness|tim
-barbara|Batcave|Barbara|/Users/pranav
-"
+Roles are generic templates (~/.config/herdr-core/templates/<role>.md). A project is a profile
+(~/.config/herdr-core/projects/<project>/project.json + CONTEXT.md) saying which repos it has, how to
+check them, and which agents work where. Every agent carries a Bat-family name.
 
-# Prints the hc labels that place a terminal in a space and tab, one per line.
-# Nothing when the window is closed or the space is gone; the space alone when the tab is.
-place() {
-  herdr-app ls 2>/dev/null | python3 -c '
-import json, sys
-try:
-    space = next(s for s in json.load(sys.stdin)["spaces"] if s["name"] == sys.argv[1])
-    print("herdr.space=" + space["id"])
-    print("herdr.tab=" + next(t["id"] for t in space["tabs"] if t["name"] == sys.argv[2]))
-except Exception:
-    pass' "$1" "$2"
+  hc-team init <path> [--name N] [--force]   detect a project (one repo, or a folder of repos) and write its profile
+  hc-team up [project|agent ...]             start a project's team (no args: every autostart project)
+  hc-team spawn <role> [task] [--cwd DIR] [--name N] [--project P]
+                                             start one contextual agent anywhere (default: here)
+  hc-team who [project]                      roster and who is live (default: the project you are in)
+  hc-team down <project|agent>               stop a project's agents, or one agent
+  hc-team ls                                 projects
+  hc-team roles                              roles and their Bat-family names
+  hc-team resolve <repo>                     print a repo's folder (repo, project/repo, or a path)
+  hc-team agents [--json]                    every agent in every project
+  hc-team repos [--json]                     every repo in every project (the factory and PRD boards read this)
+  hc-team resend <agent>                     resend a briefing a startup dialog blocked
+  hc-team brief <agent> | --role R --cwd DIR print the briefing an agent would get, without starting it
+  hc-team check                              validate profiles and templates
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+CORE = os.path.join(HOME, ".config/herdr-core")
+PROJECTS = os.path.join(CORE, "projects")
+TEMPLATES = os.path.join(CORE, "templates")
+HC = os.path.join(HOME, ".local/bin/hc")
+HERDR_APP = os.path.join(HOME, ".local/bin/herdr-app")
+
+# role -> (Bat-family name, what the role does)
+ROLES = {
+    "lead":     ("alfred",  "coordinates a project: plans, splits work across the team, integrates, reports"),
+    "backend":  ("jason",   "server-side code and the API contract"),
+    "frontend": ("dick",    "UI code and wiring it to the API"),
+    "dev":      ("damian",  "any repo that is not split into backend/frontend: libraries, CLIs, services, mobile"),
+    "scout":    ("tim",     "builds v0/v1 of new projects from an idea"),
+    "machine":  ("bruce",   "this machine: configs, tools, the team itself; research"),
+    "comms":    ("barbara", "Slack and WhatsApp drafts; sends only what Pranav approves"),
+    "reviewer": ("gordon",  "reviews diffs and PRs, read-only; reports findings"),
+    "qa":       ("renee",   "reproduces bugs, writes and runs tests"),
+    "planner":  ("lucius",  "turns an idea into PRD.md after reading the code; never edits code"),
+    "builder":  ("robin",   "factory: one task, own worktree, one-commit draft PR"),
 }
 
-echo "$ROSTER" | while IFS="|" read -r name space tab folder template; do
-  [ -n "$name" ] || continue
-  [ -z "$1" ] || [ "$1" = "$name" ] || continue
-  labels=$(place "$space" "$tab")
-  # Without a space label the agent still runs, but no tab shows it. With a space and no tab,
-  # Herdr opens a new tab for it.
-  [ -n "$labels" ] || echo "hc-team: space '$space' not found; $name will run hidden (hc attach $name)" >&2
-  flags=""
-  for label in $labels; do flags="$flags --label $label"; done
-  # --no-parent: the agent must not end when the shell that started it does.
-  # $flags is unquoted on purpose: it is a list of flags, and the ids hold no spaces.
-  hc run --bg --no-parent --name "$name" --cwd "$folder" $flags "${template:-$name}" \
-    "Read your role and the team file, then reply with one line saying what you own. Wait for a task." \
-    || echo "hc-team: $name was not started" >&2
-done
+
+def die(msg, code=1):
+    print("hc-team: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def run(argv, cwd=None, timeout=30):
+    try:
+        return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return subprocess.CompletedProcess(argv, 1, "", str(e))
+
+
+def slug(s, n=20):
+    s = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    return s[:n].strip("-") or "x"
+
+
+def hc_name(s):
+    """hc names: 1-32 of a-z 0-9 - _"""
+    return re.sub(r"[^a-z0-9_-]+", "-", s.lower()).strip("-")[:32]
+
+
+def tilde(p):
+    return "~" + p[len(HOME):] if p.startswith(HOME) else p
+
+
+def expand(p):
+    return os.path.abspath(os.path.expanduser(p))
+
+
+# ---------------------------------------------------------------- detection
+
+def read_json(p):
+    try:
+        with open(p) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def git(path, *args):
+    r = run(["git", "-C", path] + list(args))
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def detect_repo(path):
+    """What a repo is and how to check it, from the files in it."""
+    f = lambda *p: os.path.exists(os.path.join(path, *p))
+    info = {"path": tilde(path), "kind": "dev", "stack": [], "check": {}}
+    check = info["check"]
+
+    pkg = read_json(os.path.join(path, "package.json"))
+    if pkg is not None:
+        pm = "pnpm" if f("pnpm-lock.yaml") else "yarn" if f("yarn.lock") else "bun" if (f("bun.lockb") or f("bun.lock")) else "npm"
+        deps = set((pkg.get("dependencies") or {}).keys()) | set((pkg.get("devDependencies") or {}).keys())
+        scripts = pkg.get("scripts") or {}
+        ui = {"react", "next", "vue", "nuxt", "svelte", "@sveltejs/kit", "solid-js", "@angular/core", "astro", "react-native", "expo"}
+        api = {"express", "fastify", "@nestjs/core", "hono", "koa", "@hapi/hapi", "elysia"}
+        if deps & ui:
+            info["kind"] = "frontend"
+        elif deps & api:
+            info["kind"] = "backend"
+        info["stack"].append("node/" + pm + ("/ts" if "typescript" in deps or f("tsconfig.json") else ""))
+        info["stack"] += sorted(deps & (ui | api))
+        run_ = (pm + " run ") if pm != "npm" else "npm run "
+        for k in ("lint", "typecheck", "test", "build"):
+            if k in scripts:
+                check[k] = (pm + " test") if k == "test" and pm != "bun" else run_ + k
+        if "typecheck" not in check and f("tsconfig.json") and "tsc" not in json.dumps(scripts):
+            check["typecheck"] = {"npm": "npx", "pnpm": "pnpm exec", "yarn": "yarn", "bun": "bunx"}[pm] + " tsc --noEmit"
+
+    if f("pyproject.toml") or f("requirements.txt") or f("setup.py") or f("manage.py"):
+        text = ""
+        for n in ("pyproject.toml", "requirements.txt", "setup.py"):
+            try:
+                text += open(os.path.join(path, n)).read().lower()
+            except OSError:
+                pass
+        web = [w for w in ("fastapi", "django", "flask", "starlette", "litestar", "sanic") if w in text] + (["django"] if f("manage.py") and "django" not in text else [])
+        if web and info["kind"] == "dev":
+            info["kind"] = "backend"
+        py = ".venv/bin/" if f(".venv", "bin", "python") else ""
+        info["stack"].append("python" + ("/uv" if f("uv.lock") else "/poetry" if f("poetry.lock") else ""))
+        info["stack"] += web
+        if "ruff" in text or f("ruff.toml") or f(".ruff.toml"):
+            check["lint"] = py + "ruff check ."
+        if "pytest" in text or f("tests") or f("pytest.ini") or f("conftest.py"):
+            check["test"] = (py + "pytest") if py else ("uv run pytest" if f("uv.lock") else "pytest")
+        if f(".env"):
+            check["note"] = "tests may read .env and reach real services: run the test files you touched, not the whole suite, unless the repo's docs say the suite is safe"
+
+    if f("go.mod"):
+        info["stack"].append("go")
+        check.setdefault("lint", "go vet ./...")
+        check.setdefault("test", "go test ./...")
+        check.setdefault("build", "go build ./...")
+    if f("Cargo.toml"):
+        info["stack"].append("rust")
+        check.setdefault("lint", "cargo clippy --all-targets")
+        check.setdefault("test", "cargo test")
+        check.setdefault("build", "cargo build")
+    if f("Gemfile"):
+        gem = open(os.path.join(path, "Gemfile")).read()
+        info["stack"].append("ruby" + ("/rails" if "rails" in gem else ""))
+        if "rails" in gem and info["kind"] == "dev":
+            info["kind"] = "backend"
+        if "rubocop" in gem:
+            check.setdefault("lint", "bundle exec rubocop")
+        check.setdefault("test", "bundle exec rspec" if f("spec") else "bin/rails test" if f("bin", "rails") else "bundle exec rake test")
+    if f("pubspec.yaml"):
+        flutter = "flutter" in open(os.path.join(path, "pubspec.yaml")).read()
+        info["stack"].append("flutter" if flutter else "dart")
+        if flutter and info["kind"] == "dev":
+            info["kind"] = "frontend"
+        tool = "flutter" if flutter else "dart"
+        check.setdefault("lint", tool + " analyze")
+        check.setdefault("test", tool + " test")
+    if f("Makefile") and not check:
+        mk = open(os.path.join(path, "Makefile")).read()
+        for k in ("lint", "test", "build"):
+            if re.search(r"^" + k + r"\s*:", mk, re.M):
+                check[k] = "make " + k
+
+    # git: default branch, other long-lived branches, GitHub slug
+    head = git(path, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    branches = [b.strip().replace("origin/", "", 1) for b in git(path, "branch", "-r", "--format=%(refname:short)").splitlines()]
+    base = head.replace("origin/", "", 1) if head else next((b for b in ("main", "master") if b in branches), git(path, "branch", "--show-current") or "main")
+    info["base"] = base
+    info["bases"] = [base] + [b for b in ("dev", "develop", "staging", "beta", "main", "master") if b in branches and b != base]
+    m = re.search(r"github\.com[:/]([^/]+/[^/.]+?)(?:\.git)?$", git(path, "remote", "get-url", "origin"))
+    if m:
+        info["github"] = m.group(1)
+    for doc in ("CLAUDE.md", "AGENTS.md"):
+        if f(doc):
+            info.setdefault("docs", []).append(doc)
+    return info
+
+
+# ---------------------------------------------------------------- profiles
+
+def load(name):
+    p = read_json(os.path.join(PROJECTS, name, "project.json"))
+    if p is None:
+        die("no project '%s' (hc-team ls)" % name)
+    p.setdefault("name", name)
+    p.setdefault("repos", {})
+    p.setdefault("agents", [])
+    p.setdefault("space", name)
+    for a in p["agents"]:
+        a.setdefault("tab", a["name"].capitalize())
+        if "owns" not in a:
+            a["owns"] = [a["repo"]] if a.get("repo") else []
+    return p
+
+
+def projects():
+    if not os.path.isdir(PROJECTS):
+        return []
+    return sorted(n for n in os.listdir(PROJECTS) if os.path.isfile(os.path.join(PROJECTS, n, "project.json")))
+
+
+def all_projects():
+    return [load(n) for n in projects()]
+
+
+def agent_cwd(p, a):
+    if a.get("cwd"):
+        return expand(a["cwd"])
+    if a.get("repo"):
+        return expand(p["repos"][a["repo"]]["path"])
+    return expand(p.get("root", HOME))
+
+
+def find_agent(name):
+    for p in all_projects():
+        for a in p["agents"]:
+            if a["name"] == name:
+                return p, a
+    return None, None
+
+
+def project_for(path):
+    """The project whose repo (or root) holds path: longest match wins."""
+    path = expand(path)
+    best, best_len = None, -1
+    for p in all_projects():
+        roots = [expand(r["path"]) for r in p["repos"].values()] + ([expand(p["root"])] if p.get("root") and expand(p["root"]) != HOME else [])
+        for r in roots:
+            if (path == r or path.startswith(r + os.sep)) and len(r) > best_len:
+                best, best_len = p, len(r)
+    return best
+
+
+def repo_for(p, path):
+    path = expand(path)
+    for k, r in p["repos"].items():
+        rp = expand(r["path"])
+        if path == rp or path.startswith(rp + os.sep):
+            return k
+    return None
+
+
+def used_names():
+    return {a["name"] for p in all_projects() for a in p["agents"]}
+
+
+def persona(role, qualifier, taken):
+    base = ROLES.get(role, (role, ""))[0]
+    for cand in [base, base + "-" + qualifier] + ["%s-%s-%d" % (base, qualifier, i) for i in range(2, 50)]:
+        cand = hc_name(cand)
+        if cand not in taken:
+            taken.add(cand)
+            return cand
+    die("no free name for " + role)
+
+
+# ---------------------------------------------------------------- hc / herdr-app
+
+def live():
+    """name -> terminal, for live hc terminals."""
+    r = run([HC, "ls", "--json"])
+    try:
+        ts = json.loads(r.stdout or "{}").get("terminals", [])
+    except ValueError:
+        ts = []
+    return {t["name"]: t for t in ts if t.get("name") and t.get("state") == "live"}
+
+
+def window():
+    r = run([HERDR_APP, "ls"])
+    try:
+        return json.loads(r.stdout).get("spaces", [])
+    except ValueError:
+        return None
+
+
+def place(space_name, tab_name, key):
+    """hc labels that put a terminal in a herdr-app space and tab, reusing ones that already have those names.
+    New ones get stable ids and are named once the window shows them."""
+    spaces = window() or []
+    sp = next((s for s in spaces if s.get("name") == space_name), None)
+    sid = sp["id"] if sp else "sp" + slug(space_name, 24).replace("-", "")
+    tb = next((t for t in (sp or {}).get("tabs", []) if t.get("name") == tab_name), None)
+    tid = tb["id"] if tb else "tb" + slug(key, 28).replace("-", "")
+    return sid, tid, sp is None, tb is None
+
+
+def name_place(sid, tid, space_name, tab_name, new_space, new_tab):
+    if window() is None:
+        return
+    for _ in range(5):
+        if not new_tab or run([HERDR_APP, "do", "tab.rename", "--id", tid, "--name", tab_name]).returncode == 0:
+            break
+        run(["sleep", "1"])
+    if new_space:
+        run([HERDR_APP, "do", "space.rename", "--id", sid, "--name", space_name])
+
+
+# ---------------------------------------------------------------- briefing
+
+def checks_text(r):
+    c = r.get("check") or {}
+    lines = ["    %s: %s" % (k, v) for k, v in c.items() if k != "note"]
+    if c.get("note"):
+        lines.append("    note: " + c["note"])
+    return "\n".join(lines) if lines else "    (none recorded: find them in the repo's docs, package scripts or CI, and tell alfred/bruce to record them)"
+
+
+def brief(p, name, role, cwd, task=None):
+    out = ["You are `%s`, the %s agent%s." % (name, role, " of project `%s`" % p["name"] if p else "")]
+    out.append("Team rules: %s/team.md. Your role: %s/%s.md." % (tilde(CORE), tilde(TEMPLATES), role))
+    if p:
+        pdir = os.path.join(PROJECTS, p["name"])
+        out.append("Project profile: %s/project.json, and %s/CONTEXT.md (architecture, conventions, decisions: read it first)." % (tilde(pdir), tilde(pdir)))
+    out.append("You start in: %s" % tilde(cwd))
+    if p:
+        me = next((a for a in p["agents"] if a["name"] == name), None)
+        owns = (me or {}).get("owns") or ([repo_for(p, cwd)] if repo_for(p, cwd) else [])
+        if owns:
+            out.append("You own:")
+            for k in owns:
+                r = p["repos"][k]
+                out.append("  - %s (%s, %s) at %s, PRs into %s" % (k, r.get("kind", "dev"), ", ".join(r.get("stack", [])) or "?", r["path"], "/".join(r.get("bases", [r.get("base", "main")]))))
+                out.append("    checks:\n" + checks_text(r))
+        out.append("Repos in this project:")
+        for k, r in p["repos"].items():
+            out.append("  - %s (%s): %s" % (k, r.get("kind", "dev"), r["path"]))
+        names = live()
+        team = [a for a in p["agents"] if a["name"] != name]
+        if team:
+            out.append("Teammates (live roster any time: hc-team who %s):" % p["name"])
+            for a in team:
+                where = ", ".join(a["owns"]) or tilde(agent_cwd(p, a))
+                out.append("  - %s (%s): %s%s" % (a["name"], a["role"], where, "" if a["name"] in names else " [not running: ask the lead or Pranav to start it]"))
+        if p.get("contract_owner"):
+            out.append("API contract owner: %s." % p["contract_owner"])
+    else:
+        r = detect_repo(cwd) if os.path.isdir(os.path.join(cwd, ".git")) else None
+        out.append("No project profile covers this folder. Ask Pranav whether to run `hc-team init %s` so the team can share context here." % tilde(cwd))
+        if r:
+            out.append("Detected: %s, %s, PRs into %s.\n  checks:\n%s" % (r["kind"], ", ".join(r["stack"]) or "?", r["base"], checks_text(r)))
+    out.append("")
+    out.append(("Task from Pranav: " + task) if task else "Read your role, the team rules and the project context, then reply with one line saying what you own. Wait for a task.")
+    return "\n".join(out)
+
+
+def start(p, name, role, cwd, task=None, space=None, tab=None, extra_labels=()):
+    if not os.path.isfile(os.path.join(TEMPLATES, role + ".md")):
+        die("no template for role '%s' (hc-team roles)" % role)
+    if not os.path.isdir(cwd):
+        print("hc-team: %s: %s does not exist; not started" % (name, tilde(cwd)), file=sys.stderr)
+        return False
+    if name in live():
+        print("hc-team: %s is already running" % name)
+        return True
+    space = space or (p["space"] if p else os.path.basename(cwd) or "Ad hoc")
+    tab = tab or name.capitalize()
+    sid, tid, new_space, new_tab = place(space, tab, (p["name"] if p else slug(space)) + "-" + name)
+    labels = ["role=" + role, "herdr.space=" + sid, "herdr.tab=" + tid] + list(extra_labels)
+    if p:
+        labels.append("project=" + p["name"])
+    argv = [HC, "run", "--bg", "--no-parent", "--name", name, "--cwd", cwd]
+    for l in labels:
+        argv += ["--label", l]
+    briefing = brief(p, name, role, cwd, task)
+    argv += [role, briefing]
+    r = run(argv, timeout=90)
+    if r.returncode != 0:
+        print("hc-team: %s was not started: %s" % (name, (r.stderr or r.stdout).strip()), file=sys.stderr)
+        return False
+    name_place(sid, tid, space, tab, new_space, new_tab)
+    delivered = deliver(name, role, briefing)
+    print("started %s (%s) in %s · %s%s" % (name, role, space, tab, "" if delivered else
+          "\n  NEEDS YOU: a dialog is holding its briefing. Answer it (hc attach %s), then: hc-team resend %s" % (name, name)))
+    return True
+
+
+def deliver(name, role, briefing, wait_s=90):
+    """hc refuses to type a template's first message into a dialog (a trust prompt, a one-time notice), and
+    the agent then sits idle with no instructions. Check, and send the briefing once the dialog is gone.
+    Never answers a dialog itself: those are Pranav's to answer."""
+    msg = ("Your role's instructions are in %s/%s.md: read that file first; it was not delivered with this "
+           "message.\n\n%s" % (tilde(TEMPLATES), role, briefing))
+    deadline = wait_s // 3
+    for i in range(deadline):
+        info = read_json_str(run([HC, "get", name, "--json"]).stdout) or {}
+        fm = info.get("first_message") or {}
+        if fm.get("sent", True):
+            return True
+        st = info.get("status")
+        if (st.get("state") if isinstance(st, dict) else st) == "idle":
+            s = run([HC, "send", name, msg])
+            if s.returncode == 0:
+                run([HC, "label", name, "first_message_resent=1"])
+                return True
+        if i == 0:
+            print("hc-team: %s is behind a dialog; waiting up to %ds for it to clear" % (name, wait_s), file=sys.stderr)
+        run(["sleep", "3"])
+    return False
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_init(args):
+    force = "--force" in args
+    args = [a for a in args if a != "--force"]
+    name = None
+    if "--name" in args:
+        i = args.index("--name"); name = args[i + 1]; del args[i:i + 2]
+    path = expand(args[0] if args else ".")
+    if not os.path.isdir(path):
+        die("%s is not a folder" % path)
+    if os.path.isdir(os.path.join(path, ".git")):
+        repo_paths = [path]
+    else:
+        repo_paths = sorted(os.path.join(path, d) for d in os.listdir(path) if os.path.isdir(os.path.join(path, d, ".git")))
+    if not repo_paths:
+        die("no git repo at %s or directly inside it" % tilde(path))
+    name = slug(name or os.path.basename(path), 24)
+    pdir = os.path.join(PROJECTS, name)
+    if os.path.exists(os.path.join(pdir, "project.json")) and not force:
+        die("project '%s' exists (%s); --force rewrites it" % (name, tilde(pdir)))
+
+    repos = {os.path.basename(rp): detect_repo(rp) for rp in repo_paths}
+    taken = used_names() - {a["name"] for a in (read_json(os.path.join(pdir, "project.json")) or {}).get("agents", [])}
+    agents = [{"name": persona("lead", name, taken), "role": "lead", "cwd": tilde(path), "tab": "Lead"}]
+    per_role = {}
+    for k, r in repos.items():
+        per_role.setdefault(r["kind"], []).append(k)
+    for kind, keys in per_role.items():
+        for k in keys:
+            q = name if len(keys) == 1 else slug(k.replace(name, "").strip("-_") or k, 12)
+            agents.append({"name": persona(kind, q, taken), "role": kind, "repo": k, "tab": k})
+    profile = {
+        "name": name,
+        "root": tilde(path),
+        "space": name.capitalize(),
+        "autostart": False,
+        "repos": repos,
+        "agents": agents,
+    }
+    if "backend" in per_role and "frontend" in per_role:
+        profile["contract_owner"] = next(a["name"] for a in agents if a["role"] == "backend")
+    os.makedirs(pdir, exist_ok=True)
+    with open(os.path.join(pdir, "project.json"), "w") as f:
+        json.dump(profile, f, indent=2)
+        f.write("\n")
+    ctx = os.path.join(pdir, "CONTEXT.md")
+    if not os.path.exists(ctx):
+        with open(ctx, "w") as f:
+            f.write("# %s\n\n" % name)
+            f.write("Shared context for every agent on this project. `alfred` (lead) keeps it current; anyone may\n"
+                    "propose a change by telling the lead. Keep it short: facts an agent needs before touching code.\n\n")
+            f.write("## What it is\n\n_One paragraph: what the product does and for whom._\n\n")
+            f.write("## Repos\n\n")
+            for k, r in repos.items():
+                f.write("- **%s** (%s, %s): %s. PRs into `%s`.\n" % (k, r["kind"], ", ".join(r["stack"]) or "?", r["path"], r["base"]))
+            f.write("\n## Architecture\n\n_How the repos talk to each other; the main modules._\n\n")
+            f.write("## Conventions\n\n_Branch names, commit style, testing rules, anything a reviewer will reject._\n\n")
+            f.write("## Decisions\n\n_Dated one-liners: what was decided and why._\n")
+    os.makedirs(os.path.join(CORE, "workflows", "projects", name), exist_ok=True)
+    print("wrote %s/project.json and CONTEXT.md" % tilde(pdir))
+    for a in agents:
+        print("  %-16s %-9s %s" % (a["name"], a["role"], a.get("repo") or a.get("cwd")))
+    print("next: hc-team up %s   (or spawn one: hc-team spawn <role> --project %s)" % (name, name))
+
+
+def cmd_up(args):
+    if not args:
+        auto = [p for p in all_projects() if p.get("autostart")]
+        if not auto:
+            die("no autostart projects; name one: hc-team up <project>  (hc-team ls)")
+        args = [p["name"] for p in auto]
+    ok = True
+    for arg in args:
+        if arg in projects():
+            p = load(arg)
+            for a in p["agents"]:
+                if a.get("manual"):
+                    continue
+                ok &= start(p, a["name"], a["role"], agent_cwd(p, a), space=a.get("space"), tab=a["tab"])
+        else:
+            p, a = find_agent(arg)
+            if not a:
+                die("'%s' is neither a project nor an agent (hc-team ls)" % arg)
+            ok &= start(p, a["name"], a["role"], agent_cwd(p, a), space=a.get("space"), tab=a["tab"])
+    sys.exit(0 if ok else 1)
+
+
+def opt(args, flag, default=None):
+    if flag in args:
+        i = args.index(flag)
+        v = args[i + 1]
+        del args[i:i + 2]
+        return v
+    return default
+
+
+def cmd_spawn(args):
+    cwd = expand(opt(args, "--cwd", os.getcwd()))
+    name = opt(args, "--name")
+    pname = opt(args, "--project")
+    if not args:
+        die("usage: hc-team spawn <role> [task] [--cwd DIR] [--name N] [--project P]")
+    role, task = args[0], " ".join(args[1:]) or None
+    if role not in ROLES and not os.path.isfile(os.path.join(TEMPLATES, role + ".md")):
+        die("unknown role '%s' (hc-team roles)" % role)
+    p = load(pname) if pname else project_for(cwd)
+    if p and pname and not project_for(cwd):
+        repo = next((k for k, r in p["repos"].items() if r.get("kind") == role), None)
+        cwd = expand(p["repos"][repo]["path"]) if repo else expand(p.get("root", cwd))
+    taken = used_names() | set(live())
+    if not name:
+        q = (p["name"] if p else slug(os.path.basename(cwd), 12))
+        rk = repo_for(p, cwd) if p else None
+        if p and rk:
+            q = slug(rk.replace(p["name"], "").strip("-_") or rk, 12)
+        name = persona(role, q, taken)
+    start(p, hc_name(name), role, cwd, task, extra_labels=["spawned=1"])
+
+
+def cmd_who(args):
+    pname = args[0] if args else None
+    p = load(pname) if pname else project_for(os.getcwd())
+    if not p:
+        tid = os.environ.get("HC_TERMINAL_ID")
+        if tid:
+            labels = (read_json_str(run([HC, "get", tid, "--json"]).stdout) or {}).get("labels") or {}
+            if labels.get("project"):
+                p = load(labels["project"])
+    if not p:
+        die("which project? hc-team who <project>  (hc-team ls)")
+    names = live()
+    print("%s  (space: %s; profile: %s/%s/)" % (p["name"], p["space"], tilde(PROJECTS), p["name"]))
+    seen = set()
+    for a in p["agents"]:
+        seen.add(a["name"])
+        state = (names[a["name"]].get("status") or "live") if a["name"] in names else "-"
+        print("  %-18s %-9s %-8s %s" % (a["name"], a["role"], state, ", ".join(a["owns"]) or tilde(agent_cwd(p, a))))
+    for n, t in names.items():  # spawned extras and builders in this project
+        if n in seen:
+            continue
+        labels = (read_json_str(run([HC, "get", t["address"], "--json"]).stdout) or {}).get("labels") or {}
+        if labels.get("project") == p["name"]:
+            print("  %-18s %-9s %-8s %s (spawned)" % (n, labels.get("role", "?"), t.get("status") or "live", tilde(t.get("cwd", ""))))
+
+
+def read_json_str(s):
+    try:
+        return json.loads(s)
+    except ValueError:
+        return None
+
+
+def cmd_down(args):
+    if not args:
+        die("usage: hc-team down <project|agent>")
+    names = live()
+    targets = []
+    for arg in args:
+        if arg in projects():
+            p = load(arg)
+            targets += [a["name"] for a in p["agents"]]
+            for n, t in names.items():
+                labels = (read_json_str(run([HC, "get", t["address"], "--json"]).stdout) or {}).get("labels") or {}
+                if labels.get("project") == arg and not labels.get("factory"):
+                    targets.append(n)
+        else:
+            targets.append(arg)
+    for n in dict.fromkeys(targets):
+        if n in names:
+            r = run([HC, "kill", n])
+            print(("stopped " if r.returncode == 0 else "could not stop ") + n)
+
+
+def cmd_agents(args):
+    rows = [{"name": a["name"], "role": a["role"], "project": p["name"], "owns": a["owns"], "cwd": agent_cwd(p, a)}
+            for p in all_projects() for a in p["agents"]]
+    if "--json" in args:
+        print(json.dumps(rows))
+    else:
+        for r in rows:
+            print("%-18s %-9s %-10s %s" % (r["name"], r["role"], r["project"], ", ".join(r["owns"]) or tilde(r["cwd"])))
+
+
+def cmd_ls(_):
+    names = live()
+    for p in all_projects():
+        up = sum(1 for a in p["agents"] if a["name"] in names)
+        print("%-14s %d/%d live  %-8s %s" % (p["name"], up, len(p["agents"]), "auto" if p.get("autostart") else "", ", ".join(a["name"] for a in p["agents"])))
+
+
+def cmd_roles(_):
+    for r, (n, what) in ROLES.items():
+        have = os.path.isfile(os.path.join(TEMPLATES, r + ".md"))
+        print("%-9s %-8s %s%s" % (r, n, what, "" if have else "  [template missing]"))
+
+
+def resolve(ref):
+    """repo key, project/repo, or a path -> (project or None, repo key or None, path)"""
+    if os.path.isdir(expand(ref)) and ("/" in ref or ref.startswith(".")):
+        path = expand(ref)
+        p = project_for(path)
+        return p, (repo_for(p, path) if p else None), path
+    pname, _, key = ref.rpartition("/")
+    hits = [(p, key) for p in all_projects() if (not pname or p["name"] == pname) and key in p["repos"]]
+    if len(hits) > 1:
+        die("'%s' is in several projects: %s; use project/repo" % (key, ", ".join(p["name"] for p, _ in hits)))
+    if not hits:
+        die("no repo '%s' in any project (hc-team repos)" % ref)
+    p, key = hits[0]
+    return p, key, expand(p["repos"][key]["path"])
+
+
+def cmd_resolve(args):
+    if not args:
+        die("usage: hc-team resolve <repo>")
+    p, key, path = resolve(args[0])
+    if "--json" in args:
+        r = dict(p["repos"][key]) if p and key else detect_repo(path)
+        r.update({"project": p["name"] if p else None, "repo": key or os.path.basename(path), "path": path})
+        print(json.dumps(r))
+    else:
+        print(path)
+
+
+def cmd_repos(args):
+    rows = []
+    for p in all_projects():
+        for k, r in p["repos"].items():
+            rows.append({"project": p["name"], "repo": k, "path": expand(r["path"]), "kind": r.get("kind", "dev"),
+                         "base": r.get("base", "main"), "bases": r.get("bases") or [r.get("base", "main")],
+                         "github": r.get("github"), "exists": os.path.isdir(expand(r["path"]))})
+    if "--json" in args:
+        print(json.dumps(rows))
+    else:
+        for r in rows:
+            print("%-12s %-22s %-9s %-26s %s%s" % (r["project"], r["repo"], r["kind"], "/".join(r["bases"]), tilde(r["path"]), "" if r["exists"] else "  [missing]"))
+
+
+def cmd_brief(args):
+    role = opt(args, "--role")
+    if role:
+        cwd = expand(opt(args, "--cwd", os.getcwd()))
+        print(brief(project_for(cwd), "<name>", role, cwd))
+        return
+    p, a = find_agent(args[0]) if args else (None, None)
+    if not a:
+        die("usage: hc-team brief <agent> | --role R [--cwd DIR]")
+    print(brief(p, a["name"], a["role"], agent_cwd(p, a)))
+
+
+def cmd_resend(args):
+    """Send an agent its briefing again, after a dialog blocked the first one."""
+    if not args:
+        die("usage: hc-team resend <agent>")
+    name = args[0]
+    info = read_json_str(run([HC, "get", name, "--json"]).stdout)
+    if not info:
+        die("no live terminal named %s" % name)
+    if (info.get("first_message") or {}).get("sent", True) and "--force" not in args:
+        print("%s already has its briefing (--force sends it again)" % name)
+        return
+    if "--force" in args:
+        info["first_message"] = {"sent": False}
+    labels = info.get("labels") or {}
+    p, a = find_agent(name)
+    role = (a or {}).get("role") or labels.get("role")
+    if not role:
+        die("%s has no role label; not started by hc-team" % name)
+    if p is None and labels.get("project"):
+        p = load(labels["project"])
+    cwd = agent_cwd(p, a) if a else (info.get("cwd") or os.getcwd())
+    if deliver(name, role, brief(p, name, role, cwd), wait_s=9) is False:
+        die("%s is still behind a dialog: hc attach %s" % (name, name))
+    print("sent %s its briefing" % name)
+
+
+def cmd_check(_):
+    bad = 0
+    for r in ROLES:
+        if not os.path.isfile(os.path.join(TEMPLATES, r + ".md")):
+            print("missing template: %s.md" % r); bad += 1
+    names = {}
+    for p in all_projects():
+        for k, r in p["repos"].items():
+            if not os.path.isdir(expand(r["path"])):
+                print("%s: repo %s: %s does not exist (clone it)" % (p["name"], k, r["path"])); bad += 1
+        for a in p["agents"]:
+            if a["name"] in names:
+                print("%s: agent name %s also used in %s" % (p["name"], a["name"], names[a["name"]])); bad += 1
+            names[a["name"]] = p["name"]
+            if hc_name(a["name"]) != a["name"]:
+                print("%s: %s is not a valid hc name (a-z 0-9 - _, 32 max)" % (p["name"], a["name"])); bad += 1
+            if not os.path.isfile(os.path.join(TEMPLATES, a["role"] + ".md")):
+                print("%s: %s has role %s with no template" % (p["name"], a["name"], a["role"])); bad += 1
+            for k in a["owns"]:
+                if k not in p["repos"]:
+                    print("%s: %s owns unknown repo %s" % (p["name"], a["name"], k)); bad += 1
+            if not os.path.isdir(agent_cwd(p, a)):
+                print("%s: %s starts in %s, which does not exist" % (p["name"], a["name"], tilde(agent_cwd(p, a)))); bad += 1
+    print("ok" if not bad else "%d problem(s)" % bad)
+    sys.exit(1 if bad else 0)
+
+
+COMMANDS = {"init": cmd_init, "up": cmd_up, "spawn": cmd_spawn, "who": cmd_who, "down": cmd_down, "ls": cmd_ls,
+            "roles": cmd_roles, "agents": cmd_agents, "resend": cmd_resend, "resolve": cmd_resolve, "repos": cmd_repos, "brief": cmd_brief, "check": cmd_check}
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return
+    cmd = COMMANDS.get(argv[0])
+    if cmd:
+        cmd(argv[1:])
+    elif find_agent(argv[0])[1] or argv[0] in projects():
+        cmd_up(argv)  # old form: hc-team jason
+    else:
+        die("unknown command '%s' (hc-team --help)" % argv[0])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

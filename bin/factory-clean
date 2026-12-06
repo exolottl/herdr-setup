@@ -27,7 +27,7 @@ def builders():
     """Live factory builder terminals, keyed by branch label."""
     out = {}
     for t in json.loads(run(HC, "ls", "--json").stdout or '{"terminals":[]}')["terminals"]:
-        if t.get("state") != "live" or not (t.get("name") or "").startswith("f-"):
+        if t.get("state") != "live" or not (t.get("name") or "").startswith(("robin-", "f-")):
             continue
         labels = json.loads(run(HC, "get", t["address"], "--json").stdout or "{}").get("labels") or {}
         if labels.get("factory"):
@@ -73,7 +73,7 @@ def sweep():
         branch = branch_of(wt)
         if not branch.startswith("factory/"):
             continue
-        pr = run(GH, "pr", "view", branch, "-R", f"revspot/{repo}", "--json", "state")
+        pr = run(GH, "pr", "view", branch, "--json", "state", cwd=wt)  # gh reads the repo from the worktree remote
         state = json.loads(pr.stdout).get("state") if pr.returncode == 0 else None
         if state in ("MERGED", "CLOSED"):
             print(f"{branch}: PR {state.lower()}")

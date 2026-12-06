@@ -39,10 +39,13 @@ for f in "$APP"/themes/*.json; do
 done
 cp "$APP/keys.json" "$APP/settings.json" "$APP/programs.json" herdr-app/
 
-# The agent team (not handoffs or proposals), the terminal herdr, and the scripts.
+# The agent team: roles, rules, workflows, project profiles (not plans, state or handoffs), the terminal herdr, and the scripts.
 mkdir -p herdr-core herdr-tui bin
 sync_dir "$HOME/.config/herdr-core/templates/" herdr-core/templates/
 sync_dir "$HOME/.config/herdr-core/workflows/" herdr-core/workflows/
+# Project profiles (repos, checks, agents) and their CONTEXT.md; plans and agent state stay on this machine.
+mkdir -p herdr-core/projects
+rsync -a --delete --exclude='plans/' --exclude='.*' "$HOME/.config/herdr-core/projects/" herdr-core/projects/
 cp "$HOME/.config/herdr-core/team.md" herdr-core/
 cp "$HOME/.config/herdr/config.toml" herdr-tui/
 sync_dir "$HOME/.config/herdr/sounds/" herdr-tui/sounds/

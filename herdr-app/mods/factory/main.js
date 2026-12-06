@@ -13,18 +13,30 @@ import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, TextView } from "gpui-base";
 import { terminals, agents, theme, run, exec, hc, checking, window, appHome, pickFiles, props, closeOverlay } from "herdr";
 
-// The roster in ~/.config/herdr-core/team.md.
-const TEAM = ["jason", "dick", "dick-admin", "bruce", "tim", "tim-harness", "barbara"];
-// Repos a task can go to; the first is the default.
-const REPOS = ["launchpad-frontend", "admin-frontend", "revspot-backend", "spot-harness"];
-// Branches a PR can target in each repo (what origin has); the builder branches off the same one, so the
-// PR holds only its own commit. Retargeting a PR afterwards on GitHub drags in the other branch's commits.
-const BASES = {
-  "launchpad-frontend": ["beta", "dev", "staging", "main"],
-  "admin-frontend": ["beta", "dev", "staging", "main"],
-  "revspot-backend": ["beta", "dev", "staging", "master"],
-  "spot-harness": ["beta", "staging", "main", "master"],
-};
+// Repos, their PR bases and GitHub slugs, and the team all come from the project profiles in
+// ~/.config/herdr-core/projects (`hc-team repos --json`, `hc-team agents --json`), loaded when the board opens.
+// Only repos that are cloned and on GitHub are offered. Branches a PR can target are what the profile lists;
+// the builder branches off the same one, so the PR holds only its own commit.
+const HC_TEAM = "/Users/pranav/.local/bin/hc-team";
+let TEAM = [];   // agent names
+let REPOS = [];  // repo ids: the repo's name, or project/repo when two projects share a name
+let BASES = {};  // id -> PR base branches, the profile's default first
+let GITHUB = {}; // id -> owner/name
+async function loadProfiles() {
+  const [r, a] = await Promise.all([exec(HC_TEAM, ["repos", "--json"]), exec(HC_TEAM, ["agents", "--json"])]);
+  if (r.code !== 0) throw new Error(`hc-team repos: ${firstLine(r)}`);
+  const rows = JSON.parse(r.stdout || "[]").filter((x) => x.exists && x.github);
+  const n = {};
+  for (const x of rows) n[x.repo] = (n[x.repo] ?? 0) + 1;
+  REPOS = []; BASES = {}; GITHUB = {};
+  for (const x of rows) {
+    const id = n[x.repo] > 1 ? `${x.project}/${x.repo}` : x.repo;
+    REPOS.push(id);
+    BASES[id] = [x.base, ...x.bases.filter((b) => b !== x.base)];
+    GITHUB[id] = x.github;
+  }
+  TEAM = a.code === 0 ? JSON.parse(a.stdout || "[]").map((x) => x.name) : [];
+}
 const FACTORY_TASK = "/Users/pranav/.local/bin/factory-task";
 // Removes builders, worktrees and branches whose PR is merged or closed; `--end <t>` stops one and clears it.
 const FACTORY_CLEAN = "/Users/pranav/.local/bin/factory-clean";
@@ -49,7 +61,7 @@ export default class Factory extends View {
     this.ghAt = "";
     this.error = "";
     this.sent = ""; // last action's result line
-    this.repo = REPOS.includes(localStorage.getItem("factory.repo")) ? localStorage.getItem("factory.repo") : REPOS[0];
+    this.repo = null; // set once the profiles load
     try { this.bases = JSON.parse(localStorage.getItem("factory.bases") ?? "{}"); } catch { this.bases = {}; }
     this.input = TextareaState.new({ placeholder: "Describe the task: what, why, anything a builder should know…", rows: 5 });
     this.tasks = `${appHome()}/${TASKS_REL}`;
@@ -68,7 +80,14 @@ export default class Factory extends View {
     if (checking()) return;
     // ponytail: polls the selected builder's screen every 3s, only while one is expanded.
     cx.timer.every(3000, (cx) => { if (this.sel && window()?.visible !== false) this.readTail(cx); });
-    this.refreshPrs(cx);
+    cx.spawn(async (cx) => {
+      try { await loadProfiles(); } catch (e) { this.error = String(e.message ?? e); }
+      const saved = localStorage.getItem("factory.repo");
+      this.repo = REPOS.includes(saved) ? saved : REPOS[0] ?? null;
+      if (!REPOS.length && !this.error) this.error = "No cloned GitHub repos in any project: hc-team init <folder>, then reopen the board.";
+      cx.notify();
+      this.refreshPrs(cx);
+    });
     // ponytail: gh every 2 min while the window is open (closing it ends this copy and its timers).
     cx.timer.every(GH_EVERY, (cx) => { if (window()?.visible !== false) this.refreshPrs(cx); });
   }
@@ -84,7 +103,8 @@ export default class Factory extends View {
   }
 
   base(repo) {
-    return BASES[repo].includes(this.bases[repo]) ? this.bases[repo] : BASES[repo][0];
+    const b = BASES[repo] ?? [];
+    return b.includes(this.bases[repo]) ? this.bases[repo] : b[0];
   }
 
   // ---- new task ----
@@ -93,6 +113,7 @@ export default class Factory extends View {
     const text = this.input.value().trim();
     if (!text) { this.sent = "Write the task first."; cx.notify(); return; }
     const repo = this.repo;
+    if (!repo) { this.sent = "No repo to build in: hc-team init <folder>."; cx.notify(); return; }
     const base = this.base(repo);
     const dir = `${this.tasks}/${this.draft.id}`;
     this.sent = `Starting a builder in ${repo} → ${base}…`;
@@ -200,7 +221,7 @@ export default class Factory extends View {
         else if (swept.stdout.trim()) this.sent = `Cleaned up: ${swept.stdout.trim().split("\n").join(" · ")}`;
         const prs = [];
         for (const repo of REPOS) {
-          const r = await exec(GH, ["pr", "list", "-R", `revspot/${repo}`, "--author", "@me", "--state", "open",
+          const r = await exec(GH, ["pr", "list", "-R", GITHUB[repo], "--author", "@me", "--state", "open",
             "--json", "number,title,isDraft,url,headRefName,baseRefName"], { timeout: 30_000 });
           if (r.code !== 0) throw new Error(firstLine(r));
           for (const p of JSON.parse(r.stdout || "[]")) prs.push({ ...p, repo });
@@ -221,7 +242,7 @@ export default class Factory extends View {
     this.prView = null;
     cx.notify();
     cx.spawn(async (cx) => {
-      const R = `revspot/${repo}`;
+      const R = GITHUB[repo];
       const fail = (e) => ({ code: 1, stdout: "", stderr: String(e) });
       const [info, diff] = await Promise.all([
         exec(GH, ["pr", "view", String(number), "-R", R, "--json",
@@ -237,16 +258,17 @@ export default class Factory extends View {
     });
   }
 
-  // A builder's pr label is a github.com/revspot/<repo>/pull/<n> link.
+  // A builder's pr label is a github.com/<owner>/<name>/pull/<n> link.
   previewUrl(url, cx) {
-    const m = /github\.com\/revspot\/([^/]+)\/pull\/(\d+)/.exec(url ?? "");
-    if (m) this.preview(m[1], Number(m[2]), cx); else if (url) exec("open", [url]);
+    const m = /github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url ?? "");
+    const repo = m && REPOS.find((id) => GITHUB[id] === m[1]);
+    if (repo) this.preview(repo, Number(m[2]), cx); else if (url) exec("open", [url]);
   }
 
   markReady(cx) {
     const { repo, number } = this.pr;
     cx.spawn(async (cx) => {
-      const r = await exec(GH, ["pr", "ready", String(number), "-R", `revspot/${repo}`]).catch((e) => ({ code: 1, stderr: String(e) }));
+      const r = await exec(GH, ["pr", "ready", String(number), "-R", GITHUB[repo]]).catch((e) => ({ code: 1, stderr: String(e) }));
       this.sent = r.code === 0 ? `${repo}#${number} is ready for review ✓` : `Not marked ready: ${firstLine(r)}`;
       this.preview(repo, number, cx);
     });
@@ -307,7 +329,7 @@ export default class Factory extends View {
           (_e, cx) => { this.repo = repo; localStorage.setItem("factory.repo", repo); cx.notify(); }))))
       .child(h_flex().gap(6).items_center().flex_wrap()
         .child(div().w(40).text_color(t.dim).child("PR to"))
-        .children(BASES[this.repo].map((base) => this.chip(t, `base-${base}`, base, base === this.base(this.repo), (_e, cx) => {
+        .children((BASES[this.repo] ?? []).map((base) => this.chip(t, `base-${base}`, base, base === this.base(this.repo), (_e, cx) => {
           this.bases = { ...this.bases, [this.repo]: base };
           localStorage.setItem("factory.bases", JSON.stringify(this.bases));
           cx.notify();
@@ -374,7 +396,7 @@ export default class Factory extends View {
         .child(v?.title ?? `${repo}#${number}`))
       .when(!!v && !v.error && v.isDraft && v.state === "OPEN",
         (el) => el.child(this.button(t, "ready", "Ready for review", (cx) => this.markReady(cx))))
-      .child(this.button(t, "gh", "GitHub ↗", () => exec("open", [v?.url ?? `https://github.com/revspot/${repo}/pull/${number}`])))
+      .child(this.button(t, "gh", "GitHub ↗", () => exec("open", [v?.url ?? `https://github.com/${GITHUB[repo]}/pull/${number}`])))
       .child(this.button(t, "unpick", "×", (cx) => { this.pr = null; this.prView = null; cx.notify(); }));
     if (!v) return v_flex().size_full().gap(12).child(head).child(div().text_color(t.dim).child("Loading the PR and its diff…"));
     if (v.error) return v_flex().size_full().gap(12).child(head).child(div().text_color(t.blocked).child(v.error));

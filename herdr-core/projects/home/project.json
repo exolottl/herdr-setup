@@ -1,0 +1,12 @@
+{
+  "name": "home",
+  "root": "~",
+  "space": "Batcave",
+  "autostart": true,
+  "repos": {},
+  "agents": [
+    { "name": "bruce", "role": "machine", "cwd": "~", "tab": "Bruce" },
+    { "name": "barbara", "role": "comms", "cwd": "~", "tab": "Barbara" },
+    { "name": "tim", "role": "scout", "cwd": "~/Projects/personal", "space": "Arkham Asylum", "tab": "Tim" }
+  ]
+}
