@@ -1,0 +1,44 @@
+{
+  "name": "paathz",
+  "root": "~/Projects/work/paathz",
+  "space": "Paathz",
+  "autostart": false,
+  "repos": {
+    "paathz-app": {
+      "path": "~/Projects/work/paathz/paathz-app",
+      "kind": "dev",
+      "stack": [
+        "node/pnpm"
+      ],
+      "check": {
+        "lint": "pnpm run lint",
+        "test": "pnpm test",
+        "build": "pnpm run build"
+      },
+      "base": "main",
+      "bases": [
+        "main",
+        "develop",
+        "staging"
+      ],
+      "docs": [
+        "CLAUDE.md",
+        "AGENTS.md"
+      ]
+    }
+  },
+  "agents": [
+    {
+      "name": "alfred-paathz",
+      "role": "lead",
+      "cwd": "~/Projects/work/paathz",
+      "tab": "Lead"
+    },
+    {
+      "name": "damian",
+      "role": "dev",
+      "repo": "paathz-app",
+      "tab": "paathz-app"
+    }
+  ]
+}

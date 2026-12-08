@@ -1,0 +1,48 @@
+{
+  "name": "paathz",
+  "root": "~/Projects/work/paathz",
+  "space": "Paathz",
+  "autostart": false,
+  "repos": {
+    "paathz-app": {
+      "path": "~/Projects/work/paathz/paathz-app",
+      "kind": "dev",
+      "stack": [
+        "node/pnpm"
+      ],
+      "check": {
+        "lint": "pnpm run lint",
+        "test": "pnpm run test:backend | test:frontend | test:admin (only the workspaces you changed); processing: pnpm run test:processing",
+        "build": "pnpm run build",
+        "note": "Node 24 (fnm reads .node-version), pnpm 11.5.2 from packageManager. Local services: docker compose -f backend/docker-compose.local.yml up -d mongodb redis redis-commander rabbitmq (colima engine; MinIO images no longer pull). Dev: pnpm run dev -> frontend :3000, admin :3100, API :4000/v1. Never push with remote other than git@github-paathz:."
+      },
+      "base": "main",
+      "bases": [
+        "main",
+        "develop",
+        "staging"
+      ],
+      "docs": [
+        "claude.md",
+        "agents.md",
+        "README.md",
+        "docs/ARCHITECTURE.md"
+      ],
+      "github": "Paathz-com/paathz-app"
+    }
+  },
+  "agents": [
+    {
+      "name": "alfred-paathz",
+      "role": "lead",
+      "cwd": "~/Projects/work/paathz",
+      "tab": "Lead"
+    },
+    {
+      "name": "damian",
+      "role": "dev",
+      "repo": "paathz-app",
+      "tab": "paathz-app"
+    }
+  ]
+}
