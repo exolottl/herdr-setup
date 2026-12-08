@@ -72,7 +72,12 @@ the area you touch), `docs/ARCHITECTURE.md`, `docs/DB_SCHEMA.md`, `docs/REVIEW_C
 - Build: `pnpm run build` (common, backend, frontend, admin). CI `pr-build-check.yml` builds only
   touched packages; a `common/` change builds all.
 - Husky pre-commit runs `lint:fix`, `format:fix` and **`git add -A`**: it stages everything. Keep the tree clean before a commit.
-- Results of the first full run: `plans/2026-12-09-check-results.md` (written by damian).
+- Baseline 2026-12-09 (main f62d74f26, `plans/2026-12-09-check-results.md`): lint + build PASS; ALL test suites already FAIL on main
+  (backend 373/8335 in 32 min, frontend 3, admin 10, processing aborts on 3 files importing removed `ScoreApplicantInput`).
+  Stale tests, not env. CI runs builds only: lint/test steps are commented out in `.github/workflows/deploy-*.yml`.
+  So: judge a change by "no new failures vs this baseline", run only the test files you touched.
+- Gotchas: shell default Node may be v26: run `fnm use` first. Processing venv lives at `processing/data/.venv`. Machine TZ is IST:
+  one frontend test (`InterviewStatusCard`) assumes a fixed local time. Processing API takes ~35s to start.
 
 ## Conventions (rules a reviewer rejects on)
 
