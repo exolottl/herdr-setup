@@ -14,7 +14,7 @@
         "lint": "pnpm run lint",
         "test": "pnpm run test:backend | test:frontend | test:admin (only the workspaces you changed); processing: pnpm run test:processing",
         "build": "pnpm run build",
-        "note": "Node 24 (fnm reads .node-version), pnpm 11.5.2 from packageManager. Local services: docker compose -f backend/docker-compose.local.yml up -d mongodb redis redis-commander rabbitmq (colima engine; MinIO images no longer pull). Dev: pnpm run dev -> frontend :3000, admin :3100, API :4000/v1. Never push with remote other than git@github-paathz:."
+        "note": "Node 24 (fnm reads .node-version), pnpm 11.5.2 from packageManager. Local services: docker compose -f backend/docker-compose.local.yml up -d mongodb redis redis-commander rabbitmq (colima engine; MinIO images no longer pull). Dev: pnpm run dev -> frontend :3000, admin :3100, API :4000/v1. Never push with remote other than git@github-paathz:. Seed local DB (wipes it): with backend up, POST http://localhost:4000/system/seed/reset-lite with header X-Seed-Secret = SEED_RESET_SECRET from backend/config/config.development.ts. Seed logins use password SEED_PASSWORD (backend/seed-data/seed-data.ts)."
       },
       "base": "main",
       "bases": [
