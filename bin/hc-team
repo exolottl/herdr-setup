@@ -19,6 +19,9 @@ check them, and which agents work where. Every agent carries a Bat-family name.
   hc-team resend <agent>                     resend a briefing a startup dialog blocked
   hc-team brief <agent> | --role R --cwd DIR print the briefing an agent would get, without starting it
   hc-team check                              validate profiles and templates
+  hc-team serve <name> [--project P] [--cwd DIR] [--tab T] -- <command...>
+                                             run a server or long-running command in its own tab of
+                                             the project's space (never in the background)
 """
 import json
 import os
@@ -720,8 +723,43 @@ def cmd_check(_):
     sys.exit(1 if bad else 0)
 
 
+def cmd_serve(args):
+    """A server in a visible tab of the project's space, so Pranav can see and stop it."""
+    if "--" not in args:
+        die("usage: hc-team serve <name> [--project P] [--cwd DIR] [--tab T] -- <command...>")
+    i = args.index("--")
+    head, command = args[:i], args[i + 1:]
+    cwd = expand(opt(head, "--cwd", os.getcwd()))
+    pname = opt(head, "--project")
+    tab = opt(head, "--tab")
+    if len(head) != 1 or not command:
+        die("usage: hc-team serve <name> [--project P] [--cwd DIR] [--tab T] -- <command...>")
+    p = load(pname) if pname else project_for(cwd)
+    name = hc_name(head[0])
+    if not os.path.isdir(cwd):
+        die("%s does not exist" % tilde(cwd))
+    if name in live():
+        print("hc-team: %s is already running (hc attach %s; stop: hc kill %s)" % (name, name, name))
+        return
+    space = p["space"] if p else (os.path.basename(cwd) or "Ad hoc")
+    tab = tab or head[0]
+    sid, tid, new_space, new_tab = place(space, tab, (p["name"] if p else slug(space)) + "-" + name)
+    argv = [HC, "run", "--bg", "--no-parent", "--name", name, "--cwd", cwd,
+            "--label", "role=server", "--label", "herdr.space=" + sid, "--label", "herdr.tab=" + tid]
+    if p:
+        argv += ["--label", "project=" + p["name"]]
+    # A login, interactive zsh so fnm, PATH and the rest of ~/.zshrc apply.
+    argv += ["zsh", "-lic", " ".join(command)]
+    r = run(argv, timeout=90)
+    if r.returncode != 0:
+        die("%s was not started: %s" % (name, (r.stderr or r.stdout).strip()))
+    name_place(sid, tid, space, tab, new_space, new_tab)
+    print("serving %s in %s · %s  (read: hc read %s; stop: hc kill %s)" % (name, space, tab, name, name))
+
+
 COMMANDS = {"init": cmd_init, "up": cmd_up, "spawn": cmd_spawn, "who": cmd_who, "down": cmd_down, "ls": cmd_ls,
-            "roles": cmd_roles, "agents": cmd_agents, "resend": cmd_resend, "resolve": cmd_resolve, "repos": cmd_repos, "brief": cmd_brief, "check": cmd_check}
+            "roles": cmd_roles, "agents": cmd_agents, "resend": cmd_resend, "resolve": cmd_resolve, "repos": cmd_repos, "brief": cmd_brief, "check": cmd_check,
+            "serve": cmd_serve}
 
 
 def main(argv):

@@ -57,6 +57,12 @@ The first agent of a role takes the plain name. Another copy carries a suffix na
   asks it for a missing or wrong field and does not work around it in the UI.
 - **Check before you say done.** Run the repo's checks from your briefing. Say what you ran, what it
   printed, and what is untested.
+- **Servers run in a tab, never in the background.** A dev server, watcher, worker, `docker compose up`
+  without `-d`, or anything else that keeps running starts in its own tab of the project's space, where
+  Pranav can see and stop it: `hc-team serve <name> --project <project> --cwd <dir> -- <command>`.
+  Never `&`, `nohup`, `run_in_background`, `hc run --bg` or `(cmd &)`. Read its output with
+  `hc read <name>`, stop it with `hc kill <name>`. Before starting one, check `hc ls` and reuse a
+  server that is already running.
 - **Never commit, push, stash or switch branches** unless Pranav asks you to.
   The one standing exception, approved by Pranav on 2026-11-26: a factory builder (`builder` role, started
   by `factory-task`) commits, pushes and opens a one-commit draft PR into the base branch it was given, from
@@ -107,6 +113,7 @@ The life agents work in the `life` project from Pranav's private vault (`~/vault
     hc-team spawn <role> "<task>"    # one agent right here, with this project's context
     hc-team who <project>            # roster and who is live
     hc-team down <project>           # stop them
+    hc-team serve <name> --project <p> -- <cmd>   # a server in its own tab of the project's space
 
 To add a role: write `templates/<role>.md` (copy the closest one), add it to `ROLES` in `~/.local/bin/hc-team`
 with its Bat-family name, create `workflows/<role>/`, and run `hc-team check`.
