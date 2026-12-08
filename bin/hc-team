@@ -391,7 +391,7 @@ def start(p, name, role, cwd, task=None, space=None, tab=None, extra_labels=()):
     return True
 
 
-def deliver(name, role, briefing, wait_s=90):
+def deliver(name, role, briefing, wait_s=90, force=False):
     """hc refuses to type a template's first message into a dialog (a trust prompt, a one-time notice), and
     the agent then sits idle with no instructions. Check, and send the briefing once the dialog is gone.
     Never answers a dialog itself: those are Pranav's to answer."""
@@ -401,10 +401,10 @@ def deliver(name, role, briefing, wait_s=90):
     for i in range(deadline):
         info = read_json_str(run([HC, "get", name, "--json"]).stdout) or {}
         fm = info.get("first_message") or {}
-        if fm.get("sent", True):
+        if not force and (fm.get("sent", True) or (info.get("labels") or {}).get("first_message_resent")):
             return True
         st = info.get("status")
-        if (st.get("state") if isinstance(st, dict) else st) == "idle":
+        if (st.get("state") if isinstance(st, dict) else st) in ("idle", "done"):
             s = run([HC, "send", name, msg])
             if s.returncode == 0:
                 run([HC, "label", name, "first_message_resent=1"])
@@ -674,12 +674,13 @@ def cmd_resend(args):
     info = read_json_str(run([HC, "get", name, "--json"]).stdout)
     if not info:
         die("no live terminal named %s" % name)
-    if (info.get("first_message") or {}).get("sent", True) and "--force" not in args:
+    labels = info.get("labels") or {}
+    sent = (info.get("first_message") or {}).get("sent", True) or labels.get("first_message_resent")
+    if sent and "--force" not in args:
         print("%s already has its briefing (--force sends it again)" % name)
         return
     if "--force" in args:
         info["first_message"] = {"sent": False}
-    labels = info.get("labels") or {}
     p, a = find_agent(name)
     role = (a or {}).get("role") or labels.get("role")
     if not role:
@@ -687,7 +688,7 @@ def cmd_resend(args):
     if p is None and labels.get("project"):
         p = load(labels["project"])
     cwd = agent_cwd(p, a) if a else (info.get("cwd") or os.getcwd())
-    if deliver(name, role, brief(p, name, role, cwd), wait_s=9) is False:
+    if deliver(name, role, brief(p, name, role, cwd), wait_s=9, force="--force" in args) is False:
         die("%s is still behind a dialog: hc attach %s" % (name, name))
     print("sent %s its briefing" % name)
 
