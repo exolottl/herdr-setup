@@ -97,3 +97,4 @@ the area you touch), `docs/ARCHITECTURE.md`, `docs/DB_SCHEMA.md`, `docs/REVIEW_C
 
 - 2026-12-09: dev servers run one tab per module, apps native; only mongodb/redis/rabbitmq in Docker. Never background servers.
 - 2026-12-09: community MinIO forks (e.g. `pgsty/*`) not approved by Pranav; replacement image needs his OK.
+- 2026-12-09: Pranav picked Chainguard MinIO (`cgr.dev/chainguard/minio`) as the local S3 image, so a Chainguard rebuild counts as acceptable, not a community re-pack. Free tier serves `:latest` only.
