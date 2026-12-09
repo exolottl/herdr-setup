@@ -51,9 +51,9 @@ the area you touch), `docs/ARCHITECTURE.md`, `docs/DB_SCHEMA.md`, `docs/REVIEW_C
 
 ## Local dev
 
-- Node 24 (fnm reads `.node-version`), pnpm 11.5.2 (`packageManager`; README's 10.32.1 is stale), uv, colima.
+- Node 24 (fnm reads `.node-version`), pnpm 11.5.2 (`packageManager`; README fixed in the uncommitted 2026-12-09 change), uv, colima.
 - Services: `docker compose -f backend/docker-compose.local.yml up -d mongodb redis redis-commander rabbitmq`.
-  `pnpm run docker:up` fails: MinIO images no longer pull (open issue, see plans/).
+  Full stack incl. MinIO: `pnpm run docker:up` (in the `paathz-infra` tab). MinIO = `cgr.dev/chainguard/minio:latest` (uncommitted swap, 2026-12-09).
 - `pnpm run dev`: frontend :3000, admin :3100, API :4000. Pranav wants one tab per module (2026-12-09): `paathz-infra` (docker compose foreground: mongodb redis redis-commander rabbitmq), `paathz-common` (tsc --watch), `paathz-backend`, `paathz-frontend`, `paathz-admin`, `paathz-processing` (`processing:apple`, native gunicorn + celery). Reuse them (`hc ls`, `hc read <tab>`), never start a second. Servers always via `hc-team serve`, never background. Processing: `pnpm run processing:local` or `processing:docker`.
 - Config, not .env: `backend/config/config.<env>.ts`, `processing/config/infra_config_<env>.py`,
   `frontend|admin/.../environment.<env>.ts`, copied to gitignored live files by predev / `processing/scripts/sync-config.mjs`.
