@@ -11,9 +11,9 @@
 
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, panes, focused, agents, exec, hc, run, readTextFile, theme, settings, window, props, closeOverlay, checking, pickFolder, appHome, nextCommand } from "herdr";
+import { spaces, panes, focused, agents, exec, hc, run, readTextFile, theme, settings, window, props, closeOverlay, checking, pickFolder, appHome, nextCommand, home } from "herdr";
 
-const LENS = "/Users/pranav/.local/bin/lens";
+const LENS = `${home()}/.local/bin/lens`;
 const DOT = "/opt/homebrew/bin/dot";
 const fail = (e) => ({ code: 1, stdout: "", stderr: String(e) });
 const firstLine = (r) => (r.stderr || r.stdout || "").trim().split("\n").filter(Boolean).pop() || `exit ${r.code}`;
