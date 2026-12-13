@@ -12,6 +12,7 @@ https://claude.ai/artifact/7NvsYgpisQck4WK6JUCJVn. Current milestone: `docs/PLAN
 ## Repos
 
 - **planet-sim** (dev, Rust + TypeScript): ~/Projects/work/personal/planet-sim. Base `main`.
+  - Remote: public https://github.com/exolottl/planet-sim (created 2026-12-14 on Pranav's request). Pushes need the `exolottl` gh account; the machine's active gh account is `pranavpaathz`.
   - `crates/`, `configs/`: damian-planet. `viewer/`: dick-planet. `docs/`: alfred-planet.
 
 ## Architecture
