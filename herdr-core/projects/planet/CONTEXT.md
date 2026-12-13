@@ -38,6 +38,7 @@ The snapshot JSON format is the contract between damian-planet and dick-planet; 
 - 2026-12-13: A citizen's identity is its value vector. `origin_archetype` is kept apart from the current label, which
   is computed from the vector (nearest archetype in v0). Labels are open strings everywhere (engine, metrics, snapshot),
   so later work can cluster value space and name emergent philosophies without a format change.
+- 2026-12-13: Pranav wants philosophies to emerge, not only be inherited: within-lifetime drift, conversion triggers and naming value-space clusters are on the v1 list (`docs/BACKLOG-v1.md`). Hut threshold counts any food surplus, foraged included.
 
 ## Viewer
 
