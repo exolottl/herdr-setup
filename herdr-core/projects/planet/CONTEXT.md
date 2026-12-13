@@ -39,6 +39,12 @@ The snapshot JSON format is the contract between damian-planet and dick-planet; 
   is computed from the vector (nearest archetype in v0). Labels are open strings everywhere (engine, metrics, snapshot),
   so later work can cluster value space and name emergent philosophies without a format change.
 
+## Viewer
+
+- `viewer/ELEMENTS.md` says what each UI element explains and why it looks that way; `viewer/PRODUCT.md` and `viewer/DESIGN.md` are impeccable's. Look: painted battlemap terrain, light ivory/emerald chrome (Pranav's pick).
+- URL params: `?run=<id>`, `?year=<n>`, `?color=label|hunger|health`. Vite serves `../runs` read-only (`/runs/index.json`, nested batch folders too).
+- Screenshot check: `playwright screenshot --wait-for-timeout 3000 --viewport-size 1280,800 '<url>' <out.png>`.
+
 ## Tooling
 
 - Rust (cargo 1.100.1) from brew rustup, keg-only: PATH is set in `~/.zshrc`; run cargo from a login shell (`zsh -lic`) if not found.
