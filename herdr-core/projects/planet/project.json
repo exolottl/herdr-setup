@@ -1,0 +1,51 @@
+{
+  "name": "planet",
+  "root": "~/Projects/work/personal/planet-sim",
+  "space": "Planet",
+  "autostart": false,
+  "repos": {
+    "planet-sim": {
+      "path": "~/Projects/work/personal/planet-sim",
+      "kind": "dev",
+      "stack": [
+        "rust/cargo",
+        "node/pnpm"
+      ],
+      "check": {
+        "build": "cargo build --release",
+        "test": "cargo test",
+        "lint": "cargo clippy -- -D warnings",
+        "viewer": "cd viewer && pnpm build",
+        "note": "Rust not installed yet: bruce installs rustup. damian owns crates/ and configs/; dick owns viewer/. Design doc: https://claude.ai/artifact/7NvsYgpisQck4WK6JUCJVn"
+      },
+      "base": "main",
+      "bases": [
+        "main"
+      ],
+      "docs": [
+        "CLAUDE.md",
+        "docs/PLAN-v0.md"
+      ]
+    }
+  },
+  "agents": [
+    {
+      "name": "alfred-planet",
+      "role": "lead",
+      "cwd": "~/Projects/work/personal/planet-sim",
+      "tab": "Lead"
+    },
+    {
+      "name": "damian-planet",
+      "role": "dev",
+      "repo": "planet-sim",
+      "tab": "planet-sim"
+    },
+    {
+      "name": "dick-planet",
+      "role": "frontend",
+      "repo": "planet-sim",
+      "tab": "Viewer"
+    }
+  ]
+}
