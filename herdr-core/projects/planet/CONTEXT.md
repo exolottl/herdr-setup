@@ -39,6 +39,7 @@ The snapshot JSON format is the contract between damian-planet and dick-planet; 
   is computed from the vector (nearest archetype in v0). Labels are open strings everywhere (engine, metrics, snapshot),
   so later work can cluster value space and name emergent philosophies without a format change.
 - 2026-12-13: Pranav wants philosophies to emerge, not only be inherited: within-lifetime drift, conversion triggers and naming value-space clusters are on the v1 list (`docs/BACKLOG-v1.md`). Hut threshold counts any food surplus, foraged included.
+- 2026-12-13: Pranav asked damian directly for `planet serve` (live viewing + god-mode nudges: bounty, drought, plague, culture). tiny_http in cli only (approved). Nudges logged in config + `nudge` events; nudged runs marked `treated`, never mixed with controlled experiments. Protocol: `docs/live-protocol.md` (damian owns, dick consumes).
 
 ## Viewer
 
