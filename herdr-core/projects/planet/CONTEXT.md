@@ -32,3 +32,14 @@ The snapshot JSON format is the contract between damian-planet and dick-planet; 
 - 2026-12-13: Value space gets two belief axes (Faith, Truth); citizens may convert outright; runs end at a
   fixed year and can be resumed; war comes with diplomacy, borders and bad actors in v2.
 - 2026-12-13: Rust and DuckDB are not installed; bruce installs them.
+- 2026-12-13: Eight archetypes in `configs/archetypes.toml`: the design doc's six + Idolaters + Solipsists (values
+  confirmed by Pranav; do not tune them, they are starting seeds only). Faith/Truth are 0 except Keepers Faith +0.4,
+  Ordainers Faith +0.3, Seekers Truth -0.6.
+- 2026-12-13: A citizen's identity is its value vector. `origin_archetype` is kept apart from the current label, which
+  is computed from the vector (nearest archetype in v0). Labels are open strings everywhere (engine, metrics, snapshot),
+  so later work can cluster value space and name emergent philosophies without a format change.
+
+## Tooling
+
+- Rust (cargo 1.100.1) from brew rustup, keg-only: PATH is set in `~/.zshrc`; run cargo from a login shell (`zsh -lic`) if not found.
+- DuckDB v2.0.1: pass `-no-agent` for plain output when run by an agent.
