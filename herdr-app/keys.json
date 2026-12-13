@@ -61,7 +61,7 @@
     "cmd-shift-f": "mod.open:factory",
     "cmd-shift-r": "mod.open:prd",
     "cmd-shift-h": "mod.open:handbook",
-    "cmd-shift-g": "mod.open:review"
+    "cmd-shift-g": "mod.open:lens"
   },
   "terminal": {
     "cmd-f": "terminal.search",
