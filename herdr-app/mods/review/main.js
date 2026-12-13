@@ -12,12 +12,12 @@
 // It reviews the repo of the focused pane, and reads git only; it never commits, stages or pushes.
 
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
 import { spaces, panes, focused, agents, exec, hc, readTextFile, theme, settings, window, props, closeOverlay, checking, pickFolder } from "herdr";
 
 // Reads write nothing under .git, so they never wake a folder watch.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
-const MAX_ROWS = 4000;
+const MAX_ROWS = 3000;
 const fail = (e) => ({ code: 1, stdout: "", stderr: String(e) });
 const firstLine = (r) => (r.stderr || r.stdout || "").trim().split("\n")[0] || `exit ${r.code}`;
 // A window is dragged by any press its mod doesn't stop: everything but the title bar stops it.
@@ -392,20 +392,20 @@ export default class Review extends View {
 
   diffRow(row, i, t, size) {
     const h = rowHeight(size);
-    if (row.kind === "@") return div().id(`r-${i}`).w_full().px(12).h(h).flex_none().truncate().bg(t.raised).text_color(t.dim).child(row.text);
+    if (row.kind === "@") return div().id(`r-${i}`).w_full().px(12).min_h(h).flex_none().flex().items_center().bg(t.raised).text_color(t.dim).child(row.text);
     const lo = this.sel ? Math.min(this.sel.a, this.sel.b) : -1, hi = this.sel ? Math.max(this.sel.a, this.sel.b) : -2;
     const picked = this.sel?.path === this.open && i >= lo && i <= hi;
     const marked = this.comments.some((c) => c.path === this.open && row.number !== undefined && c.label.startsWith(`${this.open}:`) &&
       ((m) => m && row.number >= +m[1] && row.number <= +(m[2] ?? m[1]))(/:(\d+)(?:-(\d+))?$/.exec(c.label)));
-    return h_flex().id(`r-${i}`).w_full().h(h).flex_none().cursor_pointer()
+    return h_flex().id(`r-${i}`).w_full().min_h(h).flex_none().items_start().cursor_pointer()
       .when(row.kind === "+", (e) => e.bg(t.ansi2 + "1c")).when(row.kind === "-", (e) => e.bg(t.ansi1 + "1c"))
       .when(picked, (e) => e.bg(t.selection)).hover((s) => s.bg(picked ? t.selection : t.hover))
       .on_click((e, cx) => this.clickRow(i, e, cx))
-      .child(div().w(3).h_full().flex_none().when(marked, (e) => e.bg(t.accent)))
+      .child(div().w(3).self_stretch().flex_none().when(marked, (e) => e.bg(t.accent)))
       .child(div().w(this.gutter(size)).flex_none().text_right().text_color(t.dim).child(row.old !== undefined ? "" : row.number === undefined ? "" : String(row.number)))
       .child(div().w(this.gutter(size)).flex_none().text_right().text_color(t.dim).child(row.old !== undefined ? String(row.old) : ""))
       .child(div().w(18).flex_none().text_center().text_color(row.kind === "+" ? t.ansi2 : row.kind === "-" ? t.ansi1 : t.dim).child(row.kind === " " ? "" : row.kind))
-      .child(div().flex_1().min_w(0).truncate().child(row.text));
+      .child(div().flex_1().min_w(0).pr(12).whitespace_normal().child(row.text));
   }
 
   middle(t) {
@@ -414,19 +414,18 @@ export default class Review extends View {
     const target = this.target();
     const header = h_flex().flex_none().px(12).py(8).gap(8).items_center().border_b(1).border_color(t.border)
       .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(div().truncate().font_semibold().child(`${this.open ?? "No file selected"} [dbg rows=${this.rows.length} longest=${this.longest} err=${this.error}]`))
+        .child(div().truncate().font_semibold().child(this.open ?? "No file selected"))
         .when(this.scope === "all" && !!f, (e) => e.child(div().truncate().text_size(11).text_color(t.dim)
           .child(f.fresh ? "new file, not tracked yet" : by.length ? `touched by ${by.map((c) => `${c.short} ${c.subject}`).join(" · ")}`
             : "uncommitted change, no commit yet"))))
       .when(!!f, (e) => e
         .child(this.button(t, "why-file", "Why this file?", (cx) => { this.sel = null; this.addComment(cx, `Why did you change ${f.path}? What does it do for the task?`, "why"); }))
         .child(this.button(t, "viewed", this.isViewed(f) ? "✓ Viewed" : "Mark viewed", (cx) => this.toggleViewed(f, cx), { solid: !this.isViewed(f) })));
+    // A plain scroll area (not a virtual list): it sizes reliably inside this window, and long lines wrap.
     const diff = div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
-      .child(div().id("review-diff-x").size_full().overflow_x_scrollbar()
-        .child(div().w_full().min_w(Math.max(400, this.longest * charWidth(size) + this.gutter(size) * 2 + 40)).h_full()
-          .child(v_virtual_list("review-diff", this.rows.length, rowHeight(size), (i) => String(i),
-            (range) => this.rows.slice(range.start, range.end).map((row, k) => this.diffRow(row, range.start + k, t, size))).size_full())))
-      .child(Scrollbar.vertical("review-diff").viewport_from_layout().absolute().inset_0())
+      .child(v_flex().id("review-diff").absolute().inset_0().overflow_y_scroll().py(4)
+        .children(this.rows.map((row, i) => this.diffRow(row, i, t, size))))
+      .child(Scrollbar.vertical("review-diff").absolute().inset_0())
       .when(!this.rows.length, (e) => e.child(div().absolute().top(10).px(14).text_color(t.dim)
         .child(this.loading ? "Loading…" : this.open ? "" : this.files.length ? "Pick a file" : "Nothing to review")));
     const composer = v_flex().flex_none().p(10).gap(6).border_t(1).border_color(t.border)
