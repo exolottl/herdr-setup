@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Review",
+  "palette": [
+    {
+      "title": "Review branch diff",
+      "command": "mod.open",
+      "args": { "name": "review" },
+      "words": "review diff pr pull request changes code comments agent"
+    }
+  ],
+  "overlay": { "kind": "window", "key": "review", "width": 0.9, "height": 0.9 }
+}
