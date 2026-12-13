@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Lens",
+  "palette": [
+    {
+      "title": "Lens: architecture map",
+      "command": "mod.open",
+      "args": { "name": "lens" },
+      "words": "lens map architecture diagram system services infra understand codebase"
+    }
+  ],
+  "overlay": { "kind": "window", "key": "lens", "width": 0.92, "height": 0.9 }
+}
