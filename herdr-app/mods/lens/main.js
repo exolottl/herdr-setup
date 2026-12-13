@@ -71,7 +71,7 @@ export default class Lens extends View {
         const root = top.stdout.trim();
         if (root !== this.root) { this.sel = null; this.layout = null; this.arch = null; }
         this.root = root;
-        this.gitDir = (await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root }).catch(fail)).stdout.trim();
+        this.gitDir = (await exec("git", ["rev-parse", "--absolute-git-dir"], { cwd: root }).catch(fail)).stdout.trim();
         this.head = (await exec("git", ["rev-parse", "--short", "HEAD"], { cwd: root }).catch(fail)).stdout.trim();
         this.branch = (await exec("git", ["branch", "--show-current"], { cwd: root }).catch(fail)).stdout.trim() || "HEAD";
         let text = rebuild ? null : await readTextFile(`${this.gitDir}/lens/arch.json`).catch(() => null);
