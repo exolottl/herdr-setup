@@ -1,0 +1,52 @@
+{
+  "name": "lens",
+  "root": "~/Projects/work/personal/herdr-lens",
+  "space": "Lens",
+  "autostart": false,
+  "repos": {
+    "herdr-lens": {
+      "path": "~/Projects/work/personal/herdr-lens",
+      "kind": "dev",
+      "stack": [
+        "python/uv",
+        "javascript/herdr-mod"
+      ],
+      "check": {
+        "lint": "uv run ruff check .",
+        "test": "uv run pytest",
+        "mod": "herdr-app check ~/Projects/work/personal/herdr-lens",
+        "note": "Roadmap: issue #26. Prathamesh (cursoroid) owns #6, #20, #23, #24: don't take them. Branches, commits, pushes and PRs follow team.md: only when Pranav asks. The installed mod at ~/.config/herdr-app/mods/lens stays on main: never edit it; ask bruce to install a branch for a live try."
+      },
+      "base": "main",
+      "bases": [
+        "main"
+      ],
+      "github": "exolottl/herdr-lens",
+      "docs": [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "docs/architecture.md"
+      ]
+    }
+  },
+  "agents": [
+    {
+      "name": "alfred-lens",
+      "role": "lead",
+      "cwd": "~/Projects/work/personal/herdr-lens",
+      "tab": "Lead"
+    },
+    {
+      "name": "damian-lens",
+      "role": "dev",
+      "repo": "herdr-lens",
+      "tab": "CLI"
+    },
+    {
+      "name": "dick-lens",
+      "role": "frontend",
+      "repo": "herdr-lens",
+      "tab": "Mod"
+    }
+  ]
+}
