@@ -37,9 +37,12 @@ export class AskMethods {
   }
 
   sendAsk(cx, question = this.ask.value().trim()) {
-    const agent = this.chosenAgent(), t = this.target();
-    if (!question || !t) return;
-    if (!agent) { this.note = "No agent in this space to ask."; cx.notify(); return; }
+    if (this.busy === "Asking…") return;
+    // A selection the current layout no longer has: ask about the whole view rather than drop the question.
+    const agent = this.chosenAgent(), t = this.target() ?? { id: "system", text: `the whole system of ${this.arch?.name ?? "this repo"}`, evidence: [] };
+    const say = (note) => { this.note = note; cx.notify(); };
+    if (!question) return say("Type a question first.");
+    if (!agent) return say("No agent in this space to ask.");
     const ev = t.evidence.slice(0, 6).map((x) => `${x.file}:${x.line}`).join(", ");
     const msg = `Lens question about ${t.text} in ${this.root}${ev ? ` (evidence: ${ev})` : ""}: ${question}\n` +
       `Read the code you need. Do not edit any files. Answer in at most 3 short lines that cite file:line, then pin the answer by running exactly:\n` +

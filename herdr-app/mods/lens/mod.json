@@ -19,6 +19,11 @@
       "words": "lens drill down open service modules module functions inside zoom into"
     },
     {
+      "title": "Lens: type a question for an agent",
+      "command": "lens.ask",
+      "words": "lens ask question chat agent type explain"
+    },
+    {
       "title": "Lens: up one level",
       "command": "lens.up",
       "words": "lens drill up back parent level breadcrumb"

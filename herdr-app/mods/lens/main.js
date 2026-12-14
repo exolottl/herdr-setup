@@ -11,9 +11,9 @@
 
 
 import { View, div, image } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, TextareaState, ScrollHandle } from "gpui-base";
 import { spaces, panes, focused, agents, exec, hc, run, readTextFile, theme, settings, window, props, closeOverlay, checking, pickFolder, appHome, nextCommand, home } from "herdr";
-import { LENS, DOT, fail, firstLine, still, hash, KIND_NAME, edgeId, location } from "./lib/util.js";
+import { LENS, DOT, fail, firstLine, still, hash, KIND_NAME, edgeId, location, PANEL_W } from "./lib/util.js";
 import { MapMethods } from "./lib/map.js";
 import { ChangesMethods } from "./lib/changes.js";
 import { AskMethods } from "./lib/ask.js";
@@ -34,8 +34,11 @@ export default class Lens extends View {
     this.cards = {}; this.cardOpen = new Set(); this.cardWant = null;  // module cards (lib/card.js)
     this.code = {}; this.codeError = {}; this.codeBusy = new Set();     // file text for the level-3 CODE section
     this.diff = null; this.dlayout = null; this.dsel = null; this.diffBusy = false; this.diffError = null; this.tick = 0;
-    this.ask = InputState.new({ placeholder: "Ask about the selection, or the whole system…  Enter sends to the agent" });
+    this.ask = TextareaState.new({ placeholder: "Ask about the selection, or the whole system…  ⌘Enter sends to the agent" });
+    this.ask.set_auto_grow(3, 12);
     this.ask.on("submit", (_e, cx) => this.sendAsk(cx));
+    // The side panel's width is dragged by its left edge and kept across opens.
+    this.panelW = Number(localStorage.getItem("lens.panelW")) || PANEL_W; this.panelDrag = null; this.agentsOpen = false;
     this.ask.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
     this.ask.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
     if (checking()) return;
@@ -64,6 +67,7 @@ export default class Lens extends View {
     else if (c === "focus") this.toggleFocus(cx);
     else if (c === "hops") this.setHops(((this.focusOf()?.hops ?? this.focusHops) % 3) + 1, cx);
     else if (/^hops-[123]$/.test(c)) this.setHops(Number(c.at(-1)), cx);
+    else if (c === "ask") this.ask.focus();
     else if (c === "clear") { if (this.dsel) this.selectDiff(this.dsel, cx); if (this.level()?.sel) this.selectLevel(null, cx); else if (this.sel) this.select(null, cx); }
   }
 
@@ -139,7 +143,9 @@ export default class Lens extends View {
         : this.view === "map" ? this.button(t, "rebuild", "Rebuild", (cx) => this.rebuild(cx), { enabled: !this.busy && !!this.root })
         : this.button(t, "rediff", "Refresh", (cx) => this.loadDiff(cx, true), { enabled: !this.diffBusy && !!this.root }))
       .child(this.button(t, "hide", "×", () => this.hide()));
-    return v_flex().id("lens-root").size_full().bg(t.popover).text_color(t.foreground).text_size(12.5)
+    return v_flex().id("lens-root").size_full()
+      .on_window_mouse_move((e, cx) => this.dragPanel(e, cx))
+      .on_window_mouse_up("left", (_e, cx) => this.endPanelDrag(cx)).bg(t.popover).text_color(t.foreground).text_size(12.5)
       .track_focus(this.handle).on_key_down((e, cx) => {
         if (!this.typing && (e.key === "=" || e.key === "+")) { this.zoomBy(1.25, cx); return; }
         if (!this.typing && e.key === "-") { this.zoomBy(1 / 1.25, cx); return; }
@@ -149,7 +155,8 @@ export default class Lens extends View {
         if (!this.typing && this.focusOf() && ["1", "2", "3"].includes(e.key)) { this.setHops(Number(e.key), cx); return; }
         if (e.key !== "escape") return;
         cx.stop_propagation();
-        if (this.typing) { this.ask.blur(); this.typing = false; cx.notify(); }
+        if (this.typing) { this.ask.blur(); this.handle.focus(); this.typing = false; cx.notify(); }
+        else if (this.agentsOpen) { this.agentsOpen = false; cx.notify(); }
         else if (this.focusOf()) this.setFocus(null, cx);
         else if (this.view === "changes" && this.dsel) this.selectDiff(this.dsel, cx);
         else if (lv?.sel) this.selectLevel(null, cx);

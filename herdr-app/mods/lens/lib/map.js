@@ -2,9 +2,9 @@
 // Methods of the Lens view (main.js), mixed in with `mixin()`; `this` is the view.
 
 import { View, div, image } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, Textarea } from "gpui-base";
 import { spaces, panes, focused, agents, exec, hc, run, readTextFile, theme, settings, window, props, closeOverlay, checking, pickFolder, appHome, nextCommand, home } from "herdr";
-import { LENS, DOT, fail, firstLine, still, hash, KIND_NAME, edgeId, location } from "./util.js";
+import { LENS, DOT, fail, firstLine, still, hash, KIND_NAME, edgeId, location, PANEL_W, PANEL_MIN, PANEL_MAX } from "./util.js";
 
 export class MapMethods {
   // ---- data ----
@@ -211,24 +211,78 @@ export class MapMethods {
         .child(div().text_size(11.5).text_color(t.dim).child(`${e.label} · ${e.kind === "import" ? "package import" : e.kind === "external" ? "SDK in code" : "found in config and code"}`))
         .child(this.section(t, "EVIDENCE")).child(this.evidenceList(t, e.evidence)) : div();
     }
+    return h_flex().w(this.panelW).flex_none().h_full()
+      .child(still(div().id("panel-edge").w(5).h_full().flex_none().cursor_col_resize().border_l(1)
+        .border_color(this.panelDrag ? t.accent : t.border).hover((st) => st.border_color(t.accent))
+        .on_mouse_down("left", (e, cx) => {
+          if (e.click_count === 2) { this.panelDrag = null; this.setPanelW(PANEL_W, cx); return; }
+          this.panelDrag = { x: e.position.x, w: this.panelW }; cx.notify();
+        })))
+      .child(v_flex().flex_1().min_w(0).h_full()
+        .child(v_flex().id("lens-panel").flex_1().min_h(0).overflow_y_scrollbar().p(14).pl(9).gap(2)
+          .child(body)
+          .when(notes.length > 0, (e) => e.child(this.section(t, `NOTES (${notes.length})`))
+            .children(notes.slice().reverse().map((n, i) => v_flex().id(`note-${i}`).p(8).gap(3).rounded(6).bg(t.raised)
+              .child(div().text_size(12.5).child(n.text))
+              .child(div().text_size(10.5).text_color(t.dim).child(`${n.by ? n.by + " · " : ""}${n.at.replace("T", " ")}`))))))
+        .child(this.askArea(t, tg)));
+  }
+
+  // The ask box: a growing textarea, the agent it goes to (a one-line picker that opens on click), and the last result.
+  askArea(t, tg) {
     const list = this.agentsHere(), chosen = this.chosenAgent();
-    return still(v_flex().w(380).flex_none().h_full().border_l(1).border_color(t.border)
-      .child(v_flex().id("lens-panel").flex_1().min_h(0).overflow_y_scrollbar().p(14).gap(2)
-        .child(body)
-        .when(notes.length > 0, (e) => e.child(this.section(t, `NOTES (${notes.length})`))
-          .children(notes.slice().reverse().map((n, i) => v_flex().id(`note-${i}`).p(8).gap(3).rounded(6).bg(t.raised)
-            .child(div().text_size(12.5).child(n.text))
-            .child(div().text_size(10.5).text_color(t.dim).child(`${n.by ? n.by + " · " : ""}${n.at.replace("T", " ")}`))))))
-      .child(v_flex().flex_none().p(12).gap(8).border_t(1).border_color(t.border)
-        .child(div().text_size(11).text_color(t.dim).truncate().child(`Ask about ${tg?.text ?? "the system"}`))
-        .child(still(div().id("lens-ask").h(30).px(10).flex().items_center().rounded(7).border_1()
-          .border_color(this.typing ? t.accent : t.input).bg(t.background).cursor_text().child(Input.new(this.ask).h_full().text_size(12.5).text_color(t.foreground))))
-        .child(h_flex().gap(6).flex_wrap()
-          .children(list.map((ag) => h_flex().id(`ag-${ag.address}`).px(8).py(2).gap(5).rounded(10).border_1().cursor_pointer().items_center().text_size(11.5)
-            .border_color(chosen?.address === ag.address ? t.accent : t.border).text_color(chosen?.address === ag.address ? t.foreground : t.muted)
-            .on_click((_e, cx) => { this.agent = ag.address; cx.notify(); })
-            .child(div().w(6).h(6).rounded(3).bg(t[ag.status] ?? t.unknown)).child(`${this.agentName(ag)} · ${ag.address}`)))
-          .when(!list.length, (e) => e.child(div().text_size(11.5).text_color(t.dim).child("No agents running"))))
-        .when(!!this.note, (e) => e.child(div().text_size(11).text_color(/fail|No agent/.test(this.note) ? t.blocked : t.dim).child(this.note)))));
+    const label = (ag) => `${this.agentName(ag)} · ${ag.address}`;
+    const dot = (ag) => div().w(6).h(6).rounded(3).flex_none().bg(t[ag.status] ?? t.unknown);
+    return v_flex().flex_none().p(12).pl(7).gap(8).border_t(1).border_color(t.border)
+      .child(div().text_size(11).text_color(t.dim).truncate().child(`Ask about ${tg?.text ?? "the system"}`))
+      // A click alone doesn't take the keyboard back from the terminal behind the overlay: focus() does.
+      .child(div().id("lens-ask").px(10).py(6).rounded(7).border_1()
+        .border_color(this.typing ? t.accent : t.input).bg(t.background).cursor_text()
+        .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.ask.focus(); })
+        .on_key_down((e, cx) => { if (e.key === "enter" && e.modifiers.platform) { cx.stop_propagation(); this.sendAsk(cx); } })
+        .child(Textarea.new(this.ask).w_full().text_size(12.5).text_color(t.foreground)))
+      .when(!this.typing, (e) => e.child(div().text_size(10.5).text_color(t.dim).mt(-4).child("Click the box to type. ⌘Enter sends.")))
+      .when(this.agentsOpen && list.length > 0, (e) => e.child(v_flex().id("agent-list").max_h(180).overflow_y_scrollbar().rounded(7).border_1().border_color(t.border).bg(t.raised).py(3)
+        .children(list.map((ag) => h_flex().id(`ag-${ag.address}`).px(8).py(4).gap(6).items_center().cursor_pointer().text_size(11.5)
+          .text_color(chosen?.address === ag.address ? t.foreground : t.muted).hover((st) => st.bg(t.background))
+          .on_click((_e, cx) => { this.agent = ag.address; this.agentsOpen = false; cx.notify(); })
+          .child(dot(ag)).child(div().flex_1().min_w(0).truncate().child(label(ag)))
+          .when(chosen?.address === ag.address, (r) => r.child(div().text_color(t.accent).child("✓")))))))
+      .child(h_flex().gap(8).items_center()
+        .child(list.length
+          ? h_flex().id("agent-pick").flex_1().min_w(0).px(8).py(3).gap(6).items_center().rounded(7).border_1().cursor_pointer().text_size(11.5)
+            .border_color(this.agentsOpen ? t.accent : t.border).text_color(t.muted).hover((st) => st.text_color(t.foreground))
+            .on_click((_e, cx) => { this.agentsOpen = !this.agentsOpen; cx.notify(); })
+            .child(div().text_color(t.dim).child("To")).when(!!chosen, (r) => r.child(dot(chosen)))
+            .child(div().flex_1().min_w(0).truncate().child(chosen ? label(chosen) : "pick an agent"))
+            .child(div().text_color(t.dim).child(list.length > 1 ? `${list.length} ▾` : "▾"))
+          : div().flex_1().text_size(11.5).text_color(t.dim).child("No agents running"))
+        .child(this.button(t, "ask-send", "Send ⌘↵", (cx) => this.sendAsk(cx), { solid: true, enabled: !!chosen && this.busy !== "Asking…" })))
+      .when(!!this.note, (e) => e.child(div().text_size(11).text_color(/fail|No agent/.test(this.note) ? t.blocked : t.dim).child(this.note)));
+  }
+
+  // Dragging the panel's left edge: wider to the left. Positions are window pixels, so undo the app zoom.
+  dragPanel(e, cx) {
+    const d = this.panelDrag;
+    if (!d) return;
+    if (e.pressed_button !== "left") { this.endPanelDrag(cx); return; }
+    const w = d.w - (e.position.x - d.x) / (settings().zoom || 1);
+    this.setPanelW(w, cx, false);
+  }
+
+  endPanelDrag(cx) {
+    if (!this.panelDrag) return;
+    this.panelDrag = null;
+    localStorage.setItem("lens.panelW", String(this.panelW));
+    cx.notify();
+  }
+
+  setPanelW(w, cx, save = true) {
+    const max = Math.max(PANEL_MIN, Math.min(PANEL_MAX, (this.canvasW + this.panelW) - 240));
+    const next = Math.round(Math.max(PANEL_MIN, Math.min(max, w)));
+    if (next === this.panelW) return;
+    this.panelW = next;
+    if (save) localStorage.setItem("lens.panelW", String(next));
+    cx.notify();
   }
 }
