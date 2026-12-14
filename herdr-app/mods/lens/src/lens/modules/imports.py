@@ -12,6 +12,7 @@ QUERIES = {
     "py": "(import_statement) @stmt (import_from_statement) @stmt",
     "ts": """(import_statement source: (string) @src) @stmt
              (export_statement source: (string) @src) @stmt
+             (import_statement (import_require_clause source: (string) @src)) @stmt
              (call_expression function: [(identifier) (import)] @fn arguments: (arguments . (string) @src)) @stmt""",
 }
 _queries: dict = {}
@@ -82,7 +83,8 @@ def resolve_py(path: str, imp: dict, files: set[str], roots: list[str]) -> list[
     parts = imp["module"].split(".") if imp["module"] else []
     for b in bases:
         stem = _norm(posixpath.join(b or ".", *parts))
-        hits = [f for n in imp["names"] for f in (_norm(f"{stem}/{n}.py"), _norm(f"{stem}/{n}/__init__.py")) if f in files]
+        hits = [f for n in imp["names"] for f in (_norm(posixpath.join(stem or ".", f"{n}.py")), _norm(posixpath.join(stem or ".", n, "__init__.py")))
+                if f in files]
         if hits:
             return hits
         if not stem:
@@ -116,8 +118,15 @@ def _jsonc(text: str) -> dict:
         return {}
 
 
+def _by_specificity(paths: list) -> list:
+    """TypeScript's order: an exact key first, then wildcards by the longest prefix before the *."""
+    return sorted(paths, key=lambda p: (p[2], -len(p[0])))
+
+
 class TsConfigs:
-    """The nearest tsconfig.json / jsconfig.json above a file: baseUrl and paths aliases, with extends and references."""
+    """The nearest tsconfig.json / jsconfig.json above a file: baseUrl and paths aliases, with relative extends
+    (a child's paths replace its parent's) and, for a solution-style root with no compilerOptions, its references.
+    A non-relative extends (an npm package such as @tsconfig/node20) is not followed."""
 
     def __init__(self, root: Path):
         self.root = root
@@ -141,13 +150,15 @@ class TsConfigs:
                 e = _norm(posixpath.join(here, e))
                 b, p = self._load(e if e.endswith(".json") else e + ".json", depth + 1)
                 base, paths = b or base, p or paths
-        for r in data.get("references") or []:
-            rp = r.get("path") if isinstance(r, dict) else None
-            if depth < 5 and isinstance(rp, str):
-                rp = _norm(posixpath.join(here, rp))
-                b, p = self._load(rp if rp.endswith(".json") else f"{rp}/tsconfig.json", depth + 1)
-                base, paths = base or b, paths + p
-        co = data.get("compilerOptions") or {}
+        co = data.get("compilerOptions")
+        if not isinstance(co, dict):
+            co = {}
+            for r in data.get("references") or []:
+                rp = r.get("path") if isinstance(r, dict) else None
+                if depth < 5 and isinstance(rp, str):
+                    rp = _norm(posixpath.join(here, rp))
+                    b, p = self._load(rp if rp.endswith(".json") else f"{rp}/tsconfig.json", depth + 1)
+                    base, paths = base or b, paths + p
         if isinstance(co.get("baseUrl"), str):
             base = _norm(posixpath.join(here, co["baseUrl"]))
         if isinstance(co.get("paths"), dict):
@@ -158,8 +169,8 @@ class TsConfigs:
                     continue
                 pre, star, suf = k.partition("*")
                 own.append((pre, suf, bool(star), [posixpath.join(pbase or ".", t) for t in targets if isinstance(t, str)]))
-            paths = own + paths
-        self._file[rel] = (base, paths)
+            paths = own
+        self._file[rel] = (base, _by_specificity(paths))
         return self._file[rel]
 
     def for_dir(self, d: str) -> tuple:
@@ -173,9 +184,66 @@ class TsConfigs:
         return self._dir[d]
 
 
-def resolve_ts(path: str, spec: str, files: set[str], configs: TsConfigs) -> str | None:
+def service_package(root: Path, sdir: str) -> dict | None:
+    """The service's own package.json: its name, and the exports map entries that are plain paths, for imports of
+    the package from inside itself (`@acme/features/x` within packages/features), common in workspace monorepos."""
+    try:
+        data = json.loads((root / sdir / "package.json").read_text(errors="ignore"))
+    except (OSError, ValueError):
+        return None
+    name = data.get("name") if isinstance(data, dict) else None
+    if not isinstance(name, str) or not name:
+        return None
+
+    def target(v):
+        if isinstance(v, str):
+            return v
+        if isinstance(v, dict):
+            for k in ("import", "default", "require", "types", "node"):
+                t = target(v.get(k))
+                if t:
+                    return t
+        return None
+
+    exports = []
+    ex = data.get("exports")
+    if isinstance(ex, str):
+        ex = {".": ex}
+    if isinstance(ex, dict):
+        for k, v in ex.items():
+            t = target(v)
+            if isinstance(k, str) and k.startswith(".") and t and t.startswith("."):
+                exports.append((k, t))
+    main = next((data[k] for k in ("module", "main") if isinstance(data.get(k), str)), None)
+    return {"name": name, "dir": "" if sdir == "." else sdir, "exports": exports, "main": main}
+
+
+def resolve_self(spec: str, pkg: dict | None, files: set[str]) -> str | None:
+    if not pkg or not (spec == pkg["name"] or spec.startswith(pkg["name"] + "/")):
+        return None
+    sub = "." + spec[len(pkg["name"]):]   # "." or "./x/y"
+    d = pkg["dir"] or "."
+    for k, t in pkg["exports"]:
+        pre, star, suf = k.partition("*")
+        if star and sub.startswith(pre) and sub.endswith(suf) and len(sub) >= len(pre) + len(suf):
+            hit = ts_file(posixpath.join(d, t.replace("*", sub[len(pre):len(sub) - len(suf)])), files)
+        elif not star and sub == k:
+            hit = ts_file(posixpath.join(d, t), files)
+        else:
+            continue
+        if hit:
+            return hit
+    rest = sub[2:]
+    cands = [posixpath.join(d, rest), posixpath.join(d, "src", rest)] if rest else [posixpath.join(d, pkg["main"] or "index"), posixpath.join(d, "src/index")]
+    return next((h for h in (ts_file(c, files) for c in cands) if h), None)
+
+
+def resolve_ts(path: str, spec: str, files: set[str], configs: TsConfigs, pkg: dict | None = None) -> str | None:
     if spec.startswith("."):
         return ts_file(posixpath.join(posixpath.dirname(path), spec), files)
+    hit = resolve_self(spec, pkg, files)
+    if hit:
+        return hit
     base, paths = configs.for_dir(posixpath.dirname(path))
     for pre, suf, wild, targets in paths:
         if wild and spec.startswith(pre) and spec.endswith(suf) and len(spec) >= len(pre) + len(suf):
@@ -198,7 +266,7 @@ inspector module net os path perf_hooks process punycode querystring readline re
 url util v8 vm worker_threads zlib""".split())
 
 
-def package_of(path: str, imp: dict, lang: str, configs: TsConfigs) -> str | None:
+def package_of(path: str, imp: dict, lang: str, configs: TsConfigs, pkg: dict | None = None) -> str | None:
     """The third-party package an import that didn't resolve inside the service names, or None
     (relative, standard library, Node built-in, or a tsconfig alias that points nowhere)."""
     import sys
@@ -213,4 +281,6 @@ def package_of(path: str, imp: dict, lang: str, configs: TsConfigs) -> str | Non
         return None
     parts = spec.split("/")
     name = "/".join(parts[:2]) if spec.startswith("@") and len(parts) > 1 else parts[0]
+    if pkg and name == pkg["name"]:  # the service's own package, imported from inside it
+        return None
     return None if name in NODE_BUILTINS or name.split("/")[0] in NODE_BUILTINS else name

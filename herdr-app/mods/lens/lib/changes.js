@@ -138,15 +138,18 @@ export class ChangesMethods {
     }).filter(Boolean);
   }
 
-  codeLines(t, lines) {
+  // wrap: false keeps each line on one row and scrolls sideways, so a long line's tail can't pass for a new line.
+  codeLines(t, lines, { wrap = true, id = "code" } = {}) {
     const mono = settings().font_family ?? "JetBrains Mono";
-    return v_flex().rounded(6).border_1().border_color(t.border).bg(t.background).py(4).font_family(mono).text_size(11)
-      .children(lines.slice(0, 300).map((l, i) => div().id(`cl-${i}`).px(8).whitespace_normal()
+    const rows = lines.slice(0, 300).map((l, i) => div().id(`cl-${i}`).px(8).when(wrap, (e) => e.whitespace_normal()).when(!wrap, (e) => e.whitespace_nowrap())
         .when(l.startsWith("@@"), (e) => e.text_color(t.dim).bg(t.raised))
         .when(l.startsWith("+"), (e) => e.text_color(t.foreground).bg(t.ansi2 + "1c"))
         .when(l.startsWith("-"), (e) => e.text_color(t.muted).bg(t.ansi1 + "1c"))
         .when(l.startsWith(" "), (e) => e.text_color(t.muted))
-        .child(l.replace(/\t/g, "    ") || " ")));
+        .child(l.replace(/\t/g, "    ") || " "));
+    const box = v_flex().rounded(6).border_1().border_color(t.border).bg(t.background).py(4).font_family(mono).text_size(11);
+    if (wrap) return box.children(rows);
+    return box.id(id).overflow_x_scroll().child(v_flex().flex_none().min_w_full().children(rows));
   }
 
   diffBody(t) {

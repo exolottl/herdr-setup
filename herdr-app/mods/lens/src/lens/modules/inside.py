@@ -19,28 +19,44 @@ def _wanted(name: str) -> bool:
 
 def build_module(root: Path, path: str, service: str | None = None, d: str | None = None) -> dict:
     path = _clean(path)
-    sid, _, files, mod_of, mine = module_files(root, path, service, d)
-    nodes: list[dict] = []
-    fns: list[tuple[dict, dict]] = []
+    sid, sdir, files, mod_of, mine = module_files(root, path, service, d)
+    byid: dict[str, tuple[dict, dict]] = {}
+    lines: dict[str, list[str]] = {}
     for f in mine:
-        if len(nodes) > MAX_NODES:  # past the cap the rest is dropped anyway: don't spend time parsing it
+        if len(byid) > MAX_NODES:  # past the cap the rest is dropped anyway: don't spend time parsing it
             break
         src, tree = read_source(root, f)
         if tree is None:
             continue
+        lines[f] = src.decode(errors="ignore").splitlines()
         for fn in functions(src, CODE_EXT[Path(f).suffix], calls=True, classes=True, root=tree):
-            n = {"id": f"{f}#{fn['qual']}", "name": fn["name"], "qual": fn["qual"], "kind": fn["kind"], "file": f,
+            nid = f"{f}#{fn['qual']}"
+            if nid in byid:
+                # Same id twice (a @property getter and its setter, TS overloads): one node, calls merged.
+                first = byid[nid][1]
+                first["calls"] |= fn["calls"]
+                for k, v in fn["callsites"].items():
+                    first["callsites"][k] = first["callsites"].get(k, 0) + v
+                for k, v in fn["calllines"].items():
+                    first["calllines"].setdefault(k, v)
+                continue
+            n = {"id": nid, "name": fn["name"], "qual": fn["qual"], "kind": fn["kind"], "file": f,
                  "line": fn["start"], "end": fn["end"], "group": f, "exported": fn["exported"]}
-            nodes.append(n)
-            fns.append((n, fn))
-    truncated = len(nodes) > MAX_NODES
+            byid[nid] = (n, fn)
+    fns = list(byid.values())
+    truncated = len(fns) > MAX_NODES
     fns = fns[:MAX_NODES]
     nodes = [n for n, _ in fns]
+
+    def evidence(n: dict, fn: dict, name: str) -> list[dict]:
+        line = fn["calllines"].get(name, fn["start"])
+        text = lines[n["file"]][line - 1].strip()[:200] if line <= len(lines[n["file"]]) else ""
+        return [{"file": n["file"], "line": line, "text": text}]
 
     index: dict[str, list[dict]] = {}
     for n, _ in fns:
         index.setdefault(n["name"], []).append(n)
-    edges: set = set()
+    edges: dict[tuple, list] = {}
     unresolved: set = set()
     for n, fn in fns:
         for name in fn["calls"]:
@@ -56,7 +72,7 @@ def build_module(root: Path, path: str, service: str | None = None, d: str | Non
                 continue
             for x in ds:
                 if x["id"] != n["id"]:
-                    edges.add((n["id"], x["id"]))
+                    edges.setdefault((n["id"], x["id"]), evidence(n, fn, name))
 
     # Calls out: names this module calls but doesn't define, found defined in another module of the service.
     outside = []
@@ -64,7 +80,7 @@ def build_module(root: Path, path: str, service: str | None = None, d: str | Non
         own, svc = set(mine), set(files)
         defs: dict[str, list[str]] = {}
         names = sorted(unresolved)[:2000]
-        for f in find_files_with_words(root, names):
+        for f in find_files_with_words(root, names, sdir):
             if f in own or f not in svc:
                 continue
             src, tree = read_source(root, f)
@@ -79,11 +95,11 @@ def build_module(root: Path, path: str, service: str | None = None, d: str | Non
                 if not ms or len(ms) > MAX_DEFS:
                     continue
                 for m in sorted(set(ms)):
-                    outside.append({"from": n["id"], "module": m, "name": name, "count": count})
+                    outside.append({"from": n["id"], "module": m, "name": name, "count": count, "evidence": evidence(n, fn, name)})
 
     return {
         "version": 1, "path": path, "service": sid,
         "commit": git(root, "rev-parse", "--short", "HEAD").strip(),
         "built": time.strftime("%Y-%m-%dT%H:%M:%S"), "truncated": truncated,
-        "nodes": nodes, "edges": [{"from": a, "to": b, "kind": "call"} for a, b in sorted(edges)], "outside": outside,
+        "nodes": nodes, "edges": [{"from": a, "to": b, "kind": "call", "evidence": edges[(a, b)]} for a, b in sorted(edges)], "outside": outside,
     }

@@ -8,7 +8,7 @@
   lens module --path DIR            one module's classes and functions, the calls between them and out of it;
                                     writes <git-dir>/lens/modules/<slug of DIR>.module.json
   lens card --path DIR [--fast]     a module's card: API and routes, imports, env var names, CODEOWNERS, tests,
-                                    90-day churn (--fast skips churn); writes modules/<slug of DIR>.card.json
+                                    90-day churn (--fast skips tests and churn); writes modules/<slug of DIR>.card.json
   lens note <target> <text...>      pin a note to a node id, or to an edge "from->to" (agents answer with this)
   lens notes [--repo DIR]           print the notes as JSON
 
@@ -84,7 +84,7 @@ def main(argv: list[str]) -> None:
                     sys.exit("usage: lens modules --service S [--dir D]")
                 m = build_modules(root, service, d)
                 f = out_dir(root) / f"{slug(m['service'])}.json"
-                write(f, m, ("edges",))
+                write(f, m, ("edges", "modules"))
                 print(f"lens: service {m['service']} ({m['dir']}): {len(m['modules'])} modules, {len(m['edges'])} import edges -> {f}")
             elif cmd == "card":
                 fast = "--fast" in rest
@@ -97,7 +97,7 @@ def main(argv: list[str]) -> None:
                 tail = f", {ch['commits']} commits in {ch['days']}d" if ch else ""
                 print(f"lens: card {c['path']}: {len(c['api'])} API, {len(c['imports']['internal'])} modules and "
                       f"{len(c['imports']['packages'])} packages imported, {len(c['env'])} env, {len(c['owners'])} owner rules, "
-                      f"{len(c['tests'])} tests{tail} -> {f}")
+                      f"{len(c['tests']) if c['tests'] is not None else '-'} tests{tail} -> {f}")
             else:
                 if path is None:
                     sys.exit("usage: lens module --path DIR [--service S | --dir D]")

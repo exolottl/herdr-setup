@@ -53,7 +53,8 @@ def functions(src: bytes, lang: str, calls: bool = True, classes: bool = False, 
     """Top-level and class-member functions: name, qualified name, 1-based line span, names they call.
 
     Each entry also has kind (function|method, or class when classes=True), exported, callsites
-    (name -> count) and calllines (name -> first call line). Nested classes are qualified: Outer.Meta. calls=False skips walking function bodies, the slow part, when only the outline is wanted.
+    (name -> count) and calllines (name -> first call line). Nested classes are qualified: Outer.Meta.
+    calls=False skips walking function bodies, the slow part, when only the outline is wanted.
     """
     out: list[dict] = []
     try:

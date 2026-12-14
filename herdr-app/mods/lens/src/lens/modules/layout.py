@@ -11,8 +11,9 @@ from ..parse.functions import CODE_EXT
 from ..repo import git, lens_dir
 
 MAX_MODULES, MIN_FILES = 25, 3
-# Served or copied as-is, not the service's own code (a vendored editor bundle in public/ is not a module).
-STATIC = re.compile(r"(^|/)(public|static|third_party)/|\.d\.ts$")
+# Served, copied or bundled as-is, not the service's own code (a vendored editor in public/, Next.js's ncc output
+# in src/compiled/ are not modules).
+STATIC = re.compile(r"(^|/)(public|static|third_party|compiled)/|\.d\.ts$")
 MAX_BYTES = 300_000  # bigger code files are generated (seed data, bundles): skipped, as in parse/search.py
 
 
@@ -28,7 +29,11 @@ def out_dir(root: Path) -> Path:
 
 
 def _clean(d: str) -> str:
-    d = posixpath.normpath(d.strip().rstrip("/") or ".")
+    """A repo-relative dir; an absolute path or one that leaves the repo is refused."""
+    raw = d.strip()
+    d = posixpath.normpath(raw.rstrip("/") or ".")
+    if raw.startswith("/") or d == ".." or d.startswith("../"):
+        raise ValueError(f"not a folder inside the repo: {raw!r}")
     return d
 
 
@@ -49,7 +54,7 @@ def service_dir(root: Path, service: str | None, d: str | None = None, path: str
         for n in nodes:
             if n["id"] == service:
                 return service, _clean(n["dir"])
-        if service == "." or (root / service).is_dir():
+        if service == "." or (root / _clean(service)).is_dir():
             return service, _clean(service)
         raise ValueError(f"unknown service {service!r}: run `lens map` first, or pass --dir")
     best = None
@@ -141,6 +146,8 @@ def module_files(root: Path, path: str, service: str | None = None, d: str | Non
     """(service id, service dir, service files, file -> module, the module's files) for a module path.
     A path that isn't a module of the split takes every code file under it."""
     sid, sdir = service_dir(root, service, d, path)
+    if not (sdir == "." or path == sdir or path.startswith(sdir + "/")):
+        raise ValueError(f"{path!r} is not inside service {sid!r} ({sdir})")
     files = code_files(root, sdir)
     mod_of = partition(files, sdir)
     mine = [f for f in files if mod_of[f] == path]
@@ -161,15 +168,19 @@ MAX_JSON = 1_000_000  # the mod reads with readTextFile, capped at 1 MiB
 
 
 def write(path: Path, data: dict, lists: tuple[str, ...]) -> None:
-    """Write compact JSON; past MAX_JSON, halve the named lists (last first) and set truncated."""
+    """Write compact JSON; past MAX_JSON, halve the longest of the named lists and set truncated.
+    Edges and outside entries whose ends were cut go too."""
     text = json.dumps(data, separators=(",", ":"))
     while len(text.encode()) > MAX_JSON:
         k = max(lists, key=lambda k: len(json.dumps(data[k])))
+        if not data[k]:
+            raise ValueError(f"{path.name}: over {MAX_JSON} bytes with nothing left to cut")
         data[k] = data[k][:len(data[k]) // 2]
-        if "nodes" in data and k == "nodes":
-            ids = {n["id"] for n in data["nodes"]}
+        if k in ("nodes", "modules"):
+            ids = {n["id"] for n in data[k]}
             data["edges"] = [e for e in data["edges"] if e["from"] in ids and e["to"] in ids]
-            data["outside"] = [o for o in data.get("outside", []) if o["from"] in ids]
+            if "outside" in data:
+                data["outside"] = [o for o in data["outside"] if o["from"] in ids]
         data["truncated"] = True
         text = json.dumps(data, separators=(",", ":"))
     path.write_text(text)

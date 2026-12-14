@@ -91,7 +91,7 @@ export class FocusMethods {
   mapView() {
     const a = this.arch, f = this.mapFocus;
     if (!a || !f) return a;
-    if (!a.nodes.some((n) => n.id === f.id)) { this.mapFocus = null; return a; }
+    if (!a.nodes.some((n) => n.id === f.id)) { this.mapFocus = null; this.saveFocus(); return a; }
     const g = collapse(a.nodes, a.edges, f.id, f.hops,
       (hidden) => ({ id: REST, label: "rest of system", kind: "rest", sub: `${hidden.length} part${hidden.length > 1 ? "s" : ""} hidden`, evidence: [], hidden: hidden.map((n) => n.id) }),
       (from, to, list) => ({ from, to, label: list.length > 1 ? `${list.length} links` : list[0].label, kind: "rest", count: list.length, evidence: evidenceOf(list, 6) }));
@@ -102,14 +102,14 @@ export class FocusMethods {
     const d = lv.data, f = lv.focus;
     if (!d || !f) return d;
     if (lv.kind === "service") {
-      if (!d.modules.some((m) => m.id === f.id)) { lv.focus = null; return d; }
+      if (!d.modules.some((m) => m.id === f.id)) { lv.focus = null; this.saveFocus(); return d; }
       const sum = (hidden, k) => hidden.reduce((s, m) => s + (m[k] ?? 0), 0);
       const g = collapse(d.modules, d.edges, f.id, f.hops,
         (hidden) => ({ id: REST, label: "rest of service", dir: d.dir, rest: hidden.length, files: sum(hidden, "files"), functions: sum(hidden, "functions"), classes: sum(hidden, "classes"), loc: sum(hidden, "loc") }),
         (from, to, list) => ({ from, to, kind: "import", count: list.reduce((s, e) => s + e.count, 0), evidence: evidenceOf(list, 3) }));
       return { ...d, modules: g.nodes, edges: g.edges };
     }
-    if (!d.nodes.some((n) => n.id === f.id)) { lv.focus = null; return d; }
+    if (!d.nodes.some((n) => n.id === f.id)) { lv.focus = null; this.saveFocus(); return d; }
     const g = collapse(d.nodes, d.edges, f.id, f.hops,
       (hidden) => ({ id: REST, name: "rest", qual: "rest of module", kind: "rest", file: d.path, line: 1, end: 1, rest: hidden.length }),
       (from, to, list) => ({ from, to, kind: "call", count: list.length }));
@@ -135,6 +135,9 @@ export class FocusMethods {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(`lens.focus:${this.root}`) ?? "null"); } catch { s = null; }
     if (!s?.id) return;
+    // A saved path through a service the map no longer has would rebuild levels only to drop them.
+    const svc = s.levels?.[0];
+    if (svc && !this.arch?.nodes.some((n) => n.id === svc.arg)) { localStorage.removeItem(`lens.focus:${this.root}`); return; }
     const hops = Math.max(1, Math.min(3, s.hops ?? 1));
     this.focusHops = hops;
     if (!s.levels?.length) { this.mapFocus = { id: s.id, hops }; return; }

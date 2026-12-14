@@ -7,11 +7,12 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { exec, readTextFile, theme } from "herdr";
+import { exec, readTextFile, theme, settings } from "herdr";
 import { LENS, fail, firstLine, still, edgeId, slug } from "./util.js";
 import { REST } from "./focus.js";
 
 const DRILLABLE = new Set(["app", "lib"]);
+const CODE_MAX = 150;   // lines of a function shown in the panel before "open in nvim"
 
 export class DrillMethods {
   level() { return this.view === "map" ? this.levels.at(-1) ?? null : null; }
@@ -67,9 +68,10 @@ export class DrillMethods {
     if (!this.root || lv.busy) return;
     const root = this.root, path = `${this.gitDir}/lens/${lv.file}`;
     lv.busy = lv.kind === "service" ? `Reading ${lv.label}'s modules and imports…` : `Reading ${lv.label}'s functions and calls…`; lv.error = null;
+    let head = "";
     cx.spawn(async (cx) => {
       try {
-        const head = (await exec("git", ["rev-parse", "--short", "HEAD"], { cwd: root }).catch(fail)).stdout.trim();
+        head = (await exec("git", ["rev-parse", "--short", "HEAD"], { cwd: root }).catch(fail)).stdout.trim();
         let text = force ? null : await readTextFile(path).catch(() => null);
         let data = text ? JSON.parse(text) : null;
         if (!data || !sameCommit(data.commit, head)) {
@@ -82,10 +84,16 @@ export class DrillMethods {
           data = JSON.parse(text);
         }
         if (root !== this.root || !this.levels.includes(lv)) return;
-        lv.data = data;
+        lv.data = data; lv.failedAt = null;
+        if (lv.kind === "module") { this.code = {}; this.codeError = {}; }   // the files may have changed with the commit
         if (lv.sel && !this.levelHas(lv, lv.sel)) lv.sel = null;
         await this.layoutLevel(lv);
-      } catch (e) { lv.error = String(e.message ?? e); }
+        if (lv.kind === "module") {
+          this.loadCard(lv.arg, lv.service, cx);
+          const fn = lv.sel && lv.data.nodes.find((x) => x.id === lv.sel);
+          if (fn) this.loadCode(fn.file, cx);
+        }
+      } catch (e) { lv.error = String(e.message ?? e); lv.failedAt = head; }
       finally { lv.busy = ""; cx.notify(); }
     });
     cx.notify();
@@ -97,12 +105,18 @@ export class DrillMethods {
   }
 
   // A level built at an older commit is rebuilt when it is shown; checked every few seconds while open.
+  // A rebuild that failed at this HEAD isn't retried until HEAD moves or Rebuild is clicked.
   pollLevel(cx) {
     const lv = this.level();
     if (!lv?.data || lv.busy || !this.root) return;
     cx.spawn(async (cx) => {
       const head = (await exec("git", ["rev-parse", "--short", "HEAD"], { cwd: this.root }).catch(fail)).stdout.trim();
-      if (head && !sameCommit(lv.data.commit, head) && this.level() === lv) this.loadLevel(lv, cx);
+      if (!head || this.level() !== lv) return;
+      if (!sameCommit(lv.data.commit, head) && lv.failedAt !== head) this.loadLevel(lv, cx);
+      // The card on screen follows HEAD too (the module level's card reloads with the level).
+      const m = lv.kind === "service" && lv.sel?.type === "node" ? lv.data.modules.find((x) => x.id === lv.sel.id) : null;
+      const c = m && this.cards[m.dir];
+      if (c?.data && !c.busy && !sameCommit(c.data.commit, head) && c.failedAt !== head) this.loadCard(m.dir, lv.arg, cx);
     });
   }
 
@@ -111,7 +125,10 @@ export class DrillMethods {
   async layoutLevel(lv) {
     const v = this.levelView(lv), gen = (lv.gen = (lv.gen ?? 0) + 1);
     const L = await (lv.kind === "module" ? this.layoutFunctions(v, lv.sel, "module") : this.layoutModules(v, lv.sel));
-    if (gen === lv.gen) { lv.view = v; lv.layout = L; }
+    if (gen !== lv.gen) return;
+    lv.view = v; lv.layout = L;
+    // Focus can hide the selection: drop it rather than point at a box that isn't drawn.
+    if (lv.sel && !this.levelHas({ ...lv, data: v }, lv.sel)) lv.sel = null;
   }
 
   async layoutModules(d, sel) {
@@ -145,6 +162,10 @@ export class DrillMethods {
     if (!lv) return;
     const same = sel && lv.sel && (lv.kind === "module" ? sel === lv.sel : sel.type === lv.sel.type && sel.id === lv.sel.id);
     lv.sel = same ? null : sel;
+    const fn = lv.kind === "module" && lv.sel && lv.sel !== REST && lv.data?.nodes.find((x) => x.id === lv.sel);
+    if (fn) this.loadCode(fn.file, cx);
+    const m = lv.kind === "service" && lv.sel?.type === "node" && lv.sel.id !== REST && lv.data?.modules.find((x) => x.id === lv.sel.id);
+    if (m) this.loadCard(m.dir, lv.arg, cx);
     cx.spawn(async (cx) => { try { await this.layoutLevel(lv); } catch (e) { lv.error = String(e.message ?? e); } cx.notify(); });
     cx.notify();
   }
@@ -264,13 +285,41 @@ export class DrillMethods {
         .child(h_flex().pt(8).gap(6).child(this.button(t, "open-module", "Open module", (cx) => this.openModule(m, cx), { solid: true }))
           .child(this.button(t, "focus-module", "Focus", (cx) => this.focusOn(m.id, cx))))
         .when(out.length > 0, (e) => e.child(this.section(t, `IMPORTS (${out.length})`)).children(out.map((x) => link(x, "→", x.to))))
-        .when(inn.length > 0, (e) => e.child(this.section(t, `IMPORTED BY (${inn.length})`)).children(inn.map((x) => link(x, "←", x.from))));
+        .when(inn.length > 0, (e) => e.child(this.section(t, `IMPORTED BY (${inn.length})`)).children(inn.map((x) => link(x, "←", x.from))))
+        .child(this.cardView(t, m.dir));
     }
     const e = d.edges.find((x) => edgeId(x) === lv.sel.id);
     return e ? v_flex()
       .child(div().text_size(15).font_semibold().child(`${label(e.from)} → ${label(e.to)}`))
       .child(div().text_size(11.5).text_color(t.dim).child(`${e.count} import line${e.count > 1 ? "s" : ""}${e.evidence.length < e.count ? `, first ${e.evidence.length} shown` : ""}`))
       .child(this.section(t, "EVIDENCE")).child(this.evidenceList(t, e.evidence)) : v_flex();
+  }
+
+  // The selected function's or class's source, lines line..end, read once per file (loadCode) and capped.
+  codeSection(t, n) {
+    const text = this.code[n.file];
+    const head = this.section(t, "CODE");
+    if (text == null) return v_flex().child(head).child(div().text_size(11.5).text_color(t.dim).child(this.codeError[n.file] ?? "Reading the file…"));
+    const all = text.split("\n").slice(n.line - 1, n.end), shown = all.slice(0, CODE_MAX), w = String(n.line + shown.length - 1).length;
+    return v_flex().child(head)
+      .child(this.codeLines(t, shown.map((l, i) => ` ${String(n.line + i).padStart(w)}  ${l}`), { wrap: false, id: `code-${n.id}` }))
+      .when(all.length > CODE_MAX, (e) => e.child(div().id("code-more").pt(4).text_size(11).text_color(t.accent).cursor_pointer()
+        .on_click((_e, _cx) => this.openFile({ file: n.file, line: n.line + CODE_MAX }, "nvim")).child(`${all.length - CODE_MAX} more lines: open in nvim`)));
+  }
+
+  // Reads a file of the analysed repo for the CODE section. Called from event handlers; read-only.
+  loadCode(file, cx) {
+    if (!this.root || !file || this.code[file] != null || this.codeBusy.has(file)) return;
+    this.codeBusy.add(file);
+    const root = this.root;
+    cx.spawn(async (cx) => {
+      const text = await readTextFile(`${root}/${file}`).catch(() => null);
+      this.codeBusy.delete(file);
+      if (root !== this.root) return;
+      if (text == null) this.codeError[file] = "Couldn't read the file (missing, or over 1 MiB).";
+      else this.code[file] = text;
+      cx.notify();
+    });
   }
 
   restBody(t, text) {
@@ -293,22 +342,30 @@ export class DrillMethods {
         .when(!!d.truncated, warn)
         .child(this.section(t, `FILES (${Object.keys(files).length})`))
         .children(Object.entries(files).sort().map(([f, k]) => row(`mf-${f}`, f.startsWith(`${d.path}/`) ? f.slice(d.path.length + 1) : f, `${k}`, () => this.openFile({ file: f, line: 1 }, "nvim"))))
-        .child(div().pt(10).text_size(11.5).text_color(t.dim).child("Click a box to see its callers and callees; double-click to open the code."));
+        .child(div().pt(10).text_size(11.5).text_color(t.dim).child("Click a box to see its callers and callees; double-click to open the code."))
+        .child(this.cardView(t, d.path));
     }
-    const callers = d.edges.filter((e) => e.to === n.id).map((e) => byId[e.from]).filter(Boolean);
-    const callees = d.edges.filter((e) => e.from === n.id).map((e) => byId[e.to]).filter(Boolean);
+    const callers = d.edges.filter((e) => e.to === n.id && byId[e.from]).map((e) => [byId[e.from], e]);
+    const callees = d.edges.filter((e) => e.from === n.id && byId[e.to]).map((e) => [byId[e.to], e]);
     const outside = d.outside.filter((o) => o.from === n.id);
-    const link = (x, arrow) => row(`ml-${arrow}-${x.id}`, `${arrow} ${x.qual}`, x.file.split("/").pop(), (cx) => this.selectLevel(x.id, cx));
+    const mono = settings().font_family ?? "JetBrains Mono";
+    // Under each call row, the first call site (edge evidence); click it to open that line.
+    const site = (id, ev) => !ev ? null : div().id(id).pl(14).pb(2).truncate().font_family(mono).text_size(10.5).text_color(t.dim).cursor_pointer()
+      .hover((st) => st.text_color(t.accent)).on_click((_e, _cx) => this.openFile(ev, "nvim")).child(`${ev.file.split("/").pop()}:${ev.line}  ${ev.text.trim()}`);
+    const link = ([x, e], arrow) => v_flex().child(row(`ml-${arrow}-${x.id}`, `${arrow} ${x.qual}`, x.file.split("/").pop(), (cx) => this.selectLevel(x.id, cx)))
+      .when(!!e.evidence?.[0], (el) => el.child(site(`mls-${arrow}-${x.id}`, e.evidence[0])));
     return v_flex()
       .child(div().text_size(15).font_semibold().truncate().child(n.qual))
       .child(h_flex().id("mopen").gap(6).cursor_pointer().on_click((_e, _cx) => this.openFile({ file: n.file, line: n.line }, "nvim"))
         .child(div().text_size(11.5).text_color(t.accent).child(`${n.file}:${n.line}`))
         .child(div().text_size(11.5).text_color(t.dim).child(`· ${n.kind}${n.exported ? " · exported" : ""} · ${n.end - n.line + 1} lines`)))
       .child(h_flex().pt(8).child(this.button(t, "focus-fn", "Focus", (cx) => this.focusOn(n.id, cx))))
+      .child(this.codeSection(t, n))
       .when(callers.length > 0, (e) => e.child(this.section(t, `CALLED BY (${callers.length})`)).children(callers.map((x) => link(x, "←"))))
       .when(callees.length > 0, (e) => e.child(this.section(t, `CALLS (${callees.length})`)).children(callees.map((x) => link(x, "→"))))
       .when(outside.length > 0, (e) => e.child(this.section(t, `CALLS IN OTHER MODULES (${outside.length})`))
-        .children(outside.map((o, i) => row(`mo-${i}`, `→ ${o.name}`, `${o.module}${o.count > 1 ? ` ×${o.count}` : ""}`, (cx) => this.jumpModule(o.module, cx)))))
+        .children(outside.map((o, i) => v_flex().child(row(`mo-${i}`, `→ ${o.name}`, `${o.module}${o.count > 1 ? ` ×${o.count}` : ""}`, (cx) => this.jumpModule(o.module, cx)))
+          .when(!!o.evidence?.[0], (el) => el.child(site(`mos-${i}`, o.evidence[0]))))))
       .when(!callers.length && !callees.length && !outside.length, (e) => e.child(div().pt(8).text_size(11.5).text_color(t.dim).child("No calls to or from it found inside this module.")));
   }
 }

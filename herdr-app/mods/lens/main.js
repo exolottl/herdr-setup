@@ -20,6 +20,7 @@ import { AskMethods } from "./lib/ask.js";
 import { UiMethods } from "./lib/ui.js";
 import { DrillMethods } from "./lib/drill.js";
 import { FocusMethods } from "./lib/focus.js";
+import { CardMethods } from "./lib/card.js";
 
 export default class Lens extends View {
   init(_props, cx) {
@@ -28,8 +29,10 @@ export default class Lens extends View {
     this.sel = null;               // { type: "node" | "edge", id }
     this.agent = null; this.note = ""; this.error = null; this.busy = ""; this.typing = false; this.canvasW = 900; this.zoom = 1;
     this.view = localStorage.getItem("lens.view") === "changes" ? "changes" : "map";
-    this.levels = []; this.scrolls = { map: ScrollHandle.new() };
-    this.mapFocus = null; this.archView = null; this.focusHops = 1;   // focus mode (lib/focus.js)   // drill-down below the Map (lib/drill.js)
+    this.levels = []; this.scrolls = { map: ScrollHandle.new() };     // drill-down below the Map (lib/drill.js)
+    this.mapFocus = null; this.archView = null; this.focusHops = 1;   // focus mode (lib/focus.js)
+    this.cards = {}; this.cardOpen = new Set(); this.cardWant = null;  // module cards (lib/card.js)
+    this.code = {}; this.codeError = {}; this.codeBusy = new Set();     // file text for the level-3 CODE section
     this.diff = null; this.dlayout = null; this.dsel = null; this.diffBusy = false; this.diffError = null; this.tick = 0;
     this.ask = InputState.new({ placeholder: "Ask about the selection, or the whole system…  Enter sends to the agent" });
     this.ask.on("submit", (_e, cx) => this.sendAsk(cx));
@@ -39,6 +42,8 @@ export default class Lens extends View {
     // "lens.map" / "lens.changes" (palette, keys) switch the view of an open Lens.
     cx.spawn(async (cx) => { for (;;) { const c = await nextCommand(); this.command(c, cx); cx.notify(); } });
     this.load(cx);
+    // Every layout writes a new data/lens/<prefix>-<hash>.svg; drop the ones older than a day.
+    cx.spawn(async () => { await exec("find", [`${appHome()}/data/lens`, "-name", "*.svg", "-mtime", "+1", "-delete"]).catch(fail); });
     // Notes arrive from agents through `lens note`; the map changes when rebuilt elsewhere.
     cx.timer.every(3000, (cx) => { if (window()?.visible !== false && this.gitDir) this.poll(cx); });
   }
@@ -163,4 +168,4 @@ export default class Lens extends View {
 function mixin(target, ...sources) {
   for (const s of sources) for (const k of Object.getOwnPropertyNames(s.prototype)) if (k !== "constructor") target.prototype[k] = s.prototype[k];
 }
-mixin(Lens, MapMethods, ChangesMethods, AskMethods, UiMethods, DrillMethods, FocusMethods);
+mixin(Lens, MapMethods, ChangesMethods, AskMethods, UiMethods, DrillMethods, FocusMethods, CardMethods);

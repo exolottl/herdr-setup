@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..parse.functions import CODE_EXT, functions
 from ..repo import git
-from .imports import TsConfigs, imports, resolve_py, resolve_ts
+from .imports import TsConfigs, imports, resolve_py, resolve_ts, service_package
 from .layout import code_files, label, partition, read_source, service_dir
 
 MAX_EVIDENCE = 3
@@ -22,7 +22,7 @@ def build_modules(root: Path, service: str | None = None, d: str | None = None) 
     files = code_files(root, sdir)
     mod_of = partition(files, sdir)
     fileset = set(files)
-    configs, roots = TsConfigs(root), py_roots(sdir)
+    configs, roots, pkg = TsConfigs(root), py_roots(sdir), service_package(root, sdir)
     mods: dict[str, dict] = {}
     for m in sorted(set(mod_of.values())):
         mods[m] = {"id": m, "label": label(sdir, m), "dir": m, "files": 0, "functions": 0, "classes": 0, "loc": 0}
@@ -41,7 +41,7 @@ def build_modules(root: Path, service: str | None = None, d: str | None = None) 
             if lang == "py":
                 targets = resolve_py(f, imp, fileset, roots)
             else:
-                t = resolve_ts(f, imp["spec"], fileset, configs)
+                t = resolve_ts(f, imp["spec"], fileset, configs, pkg)
                 targets = [t] if t else []
             for to in sorted({mod_of[t] for t in targets} - {m["id"]}):
                 e = edges.setdefault((m["id"], to), {"from": m["id"], "to": to, "kind": "import", "count": 0, "evidence": []})

@@ -21,7 +21,7 @@ export class MapMethods {
         }
         if (top?.code !== 0) { this.root = null; this.arch = null; this.error = `No git repo in ${loc.tries.join(" or ")}. Pick a folder.`; return; }
         const root = top.stdout.trim();
-        if (root !== this.root) { this.sel = null; this.layout = null; this.arch = null; this.archView = null; this.levels = []; this.mapFocus = null; }
+        if (root !== this.root) { this.sel = null; this.layout = null; this.arch = null; this.archView = null; this.levels = []; this.mapFocus = null; this.cards = {}; this.code = {}; this.codeError = {}; }
         this.root = root;
         this.gitDir = (await exec("git", ["rev-parse", "--absolute-git-dir"], { cwd: root }).catch(fail)).stdout.trim();
         this.head = (await exec("git", ["rev-parse", "--short", "HEAD"], { cwd: root }).catch(fail)).stdout.trim();
@@ -97,6 +97,8 @@ export class MapMethods {
     // Layouts overlap (select, focus, poll): only the newest may land, so the boxes match the edges drawn.
     if (gen !== this.mapGen) return;
     this.archView = a;
+    const cur = this.sel;
+    if (cur && !(cur.type === "node" ? a.nodes.some((x) => x.id === cur.id) : a.edges.some((x) => edgeId(x) === cur.id))) this.sel = null;
     this.layout = { ...L, labels: L.labels.filter((l) => !hidden.has(l.id)) };
   }
 
@@ -167,7 +169,9 @@ export class MapMethods {
   }
 
   panel(t) {
-    const a = this.archView ?? this.arch, s = this.sel, tg = this.target();
+    const a = this.archView ?? this.arch, tg = this.target();
+    // Focus can hide the selected box or edge until the next layout clears it: show the overview meanwhile.
+    const s = this.sel && a && (this.sel.type === "node" ? a.nodes.some((x) => x.id === this.sel.id) : a.edges.some((x) => edgeId(x) === this.sel.id)) ? this.sel : null;
     const notes = this.notes.filter((n) => n.target === (tg?.id ?? "system"));
     let body;
     if (this.view === "changes") body = this.diffBody(t);
