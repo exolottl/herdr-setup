@@ -18,6 +18,7 @@ import { MapMethods } from "./lib/map.js";
 import { ChangesMethods } from "./lib/changes.js";
 import { AskMethods } from "./lib/ask.js";
 import { UiMethods } from "./lib/ui.js";
+import { DrillMethods } from "./lib/drill.js";
 
 export default class Lens extends View {
   init(_props, cx) {
@@ -26,6 +27,7 @@ export default class Lens extends View {
     this.sel = null;               // { type: "node" | "edge", id }
     this.agent = null; this.note = ""; this.error = null; this.busy = ""; this.typing = false; this.canvasW = 900; this.zoom = 1;
     this.view = localStorage.getItem("lens.view") === "changes" ? "changes" : "map";
+    this.levels = []; this.scrolls = {};   // drill-down below the Map (lib/drill.js)
     this.diff = null; this.dlayout = null; this.dsel = null; this.diffBusy = false; this.diffError = null; this.tick = 0;
     this.ask = InputState.new({ placeholder: "Ask about the selection, or the whole system…  Enter sends to the agent" });
     this.ask.on("submit", (_e, cx) => this.sendAsk(cx));
@@ -39,7 +41,7 @@ export default class Lens extends View {
     cx.timer.every(3000, (cx) => { if (window()?.visible !== false && this.gitDir) this.poll(cx); });
   }
 
-  close() { this.ask?.release(); }
+  close() { this.ask?.release(); for (const h of Object.values(this.scrolls)) h.release(); }
 
   hide() { const id = props()?.overlay; if (id) closeOverlay(id); }
 
@@ -50,12 +52,15 @@ export default class Lens extends View {
     else if (c === "zoom-out") this.zoomBy(1 / 1.25, cx);
     else if (c === "fit") { this.zoom = 1; cx.notify(); }
     else if (c === "next" || c === "prev") this.step(c === "next" ? 1 : -1, cx);
-    else if (c === "clear") { if (this.dsel) this.selectDiff(this.dsel, cx); if (this.sel) this.select(null, cx); }
+    else if (c === "drill") this.drill(cx);
+    else if (c === "up") this.up(cx);
+    else if (c === "clear") { if (this.dsel) this.selectDiff(this.dsel, cx); if (this.level()?.sel) this.selectLevel(null, cx); else if (this.sel) this.select(null, cx); }
   }
 
   // Move the selection to the next or previous function (Changes) or box (Map).
   step(by, cx) {
-    if (this.view === "changes") {
+    if (this.level()) this.stepLevel(by, cx);
+    else if (this.view === "changes") {
       const ids = (this.diff?.nodes ?? []).filter((n) => n.role === "changed").map((n) => n.id);
       if (!ids.length) return;
       const i = ids.indexOf(this.dsel), next = ids[(i < 0 ? (by > 0 ? 0 : ids.length - 1) : (i + by + ids.length) % ids.length)];
@@ -75,6 +80,7 @@ export default class Lens extends View {
     if (++this.tick % 2 === 0 && this.view === "changes" && !this.diffBusy && this.root) {
       cx.spawn(async (cx) => { const sig = await this.diffSignature(); if (sig !== this.diffSig && !this.diffBusy) this.loadDiff(cx); });
     }
+    if (this.tick % 2 === 0) this.pollLevel(cx);
     cx.spawn(async (cx) => {
       const changedNotes = await this.readNotes();
       const t = await readTextFile(`${this.gitDir}/lens/arch.json`).catch(() => null);
@@ -104,7 +110,7 @@ export default class Lens extends View {
   }
 
   render(cx) {
-    const t = theme(), a = this.arch;
+    const t = theme(), a = this.arch, lv = this.level();
     const stale = a && this.head && a.commit !== this.head;
     const bar = h_flex().h(42).flex_none().px(16).items_center().gap(10).border_b(1).border_color(t.border).cursor_move()
       .child(div().text_size(14).font_semibold().child("Lens"))
@@ -115,10 +121,12 @@ export default class Lens extends View {
       .when(!!this.root, (e) => e.child(div().text_color(t.muted).child(`${this.root.split("/").pop()} · ${this.branch}`)))
       .when(!!stale, (e) => e.child(div().text_size(11.5).text_color(t.blocked).child(`map from ${a.commit}, HEAD is ${this.head}`)))
       .when(!!this.busy, (e) => e.child(div().text_size(11.5).text_color(t.dim).child(this.busy)))
+      .when(!!lv?.busy && !!lv?.data, (e) => e.child(div().text_size(11.5).text_color(t.dim).child(lv.busy)))
       .child(div().flex_1())
       .when(!!a && this.view === "map", (e) => e.child(this.button(t, "explain", "Explain all", (cx) => this.explainAll(cx), { enabled: !!this.chosenAgent() })))
       .child(this.button(t, "folder", "Folder…", (cx) => this.pickRepo(cx)))
-      .child(this.view === "map" ? this.button(t, "rebuild", "Rebuild", (cx) => this.rebuild(cx), { enabled: !this.busy && !!this.root })
+      .child(lv ? this.button(t, "relevel", "Rebuild", (cx) => this.loadLevel(lv, cx, true), { enabled: !lv.busy && !!this.root })
+        : this.view === "map" ? this.button(t, "rebuild", "Rebuild", (cx) => this.rebuild(cx), { enabled: !this.busy && !!this.root })
         : this.button(t, "rediff", "Refresh", (cx) => this.loadDiff(cx, true), { enabled: !this.diffBusy && !!this.root }))
       .child(this.button(t, "hide", "×", () => this.hide()));
     return v_flex().id("lens-root").size_full().bg(t.popover).text_color(t.foreground).text_size(12.5)
@@ -131,12 +139,15 @@ export default class Lens extends View {
         cx.stop_propagation();
         if (this.typing) { this.ask.blur(); this.typing = false; cx.notify(); }
         else if (this.view === "changes" && this.dsel) this.selectDiff(this.dsel, cx);
+        else if (lv?.sel) this.selectLevel(null, cx);
+        else if (lv) this.up(cx);
         else if (this.view === "map" && this.sel) this.select(null, cx);
         else this.hide();
       })
       .child(bar)
+      .when(!!lv, (e) => e.child(this.crumbs(t)))
       .when(!!this.error && !!a, (e) => e.child(div().px(16).py(4).text_size(11.5).text_color(t.blocked).child(this.error)))
-      .child(h_flex().flex_1().min_h(0).child(still(this.view === "changes" ? this.diffCanvas(t) : this.canvas(t))).child(this.panel(t)));
+      .child(h_flex().flex_1().min_h(0).child(still(this.view === "changes" ? this.diffCanvas(t) : lv ? this.levelCanvas(t) : this.canvas(t))).child(this.panel(t)));
   }
 }
 
@@ -144,4 +155,4 @@ export default class Lens extends View {
 function mixin(target, ...sources) {
   for (const s of sources) for (const k of Object.getOwnPropertyNames(s.prototype)) if (k !== "constructor") target.prototype[k] = s.prototype[k];
 }
-mixin(Lens, MapMethods, ChangesMethods, AskMethods, UiMethods);
+mixin(Lens, MapMethods, ChangesMethods, AskMethods, UiMethods, DrillMethods);

@@ -25,6 +25,7 @@ export class AskMethods {
       if (n) return { id: n.id, text: `the function ${n.qual} at ${n.file}:${n.line} (${n.status === "context" ? "unchanged, next to the change" : n.status} on branch ${d.branch})`, evidence: [{ file: n.file, line: n.line }] };
       return { id: "branch", text: `the changes on branch ${d?.branch ?? "?"} vs ${d?.base ?? "base"}`, evidence: [] };
     }
+    if (this.level()) return this.levelTarget();
     const a = this.arch, s = this.sel;
     if (!a || !s) return { id: "system", text: `the whole system of ${a?.name ?? "this repo"}`, evidence: [] };
     if (s.type === "node") {

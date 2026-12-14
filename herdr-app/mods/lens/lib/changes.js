@@ -43,22 +43,26 @@ export class ChangesMethods {
   }
 
   async relayoutDiff() {
-    const d = this.diff, t = theme();
-    if (!d) return;
+    if (this.diff) this.dlayout = await this.layoutFunctions(this.diff, this.dsel, "diff");
+  }
+
+  // The function graph as Graphviz lays it out: one cluster per group (a service in Changes, a file in a module),
+  // changed functions bigger. Shared by Changes and the drill-down's module level.
+  async layoutFunctions(d, sel, prefix) {
+    const t = theme();
     const color = (c) => (c ?? "#888888").slice(0, 7), q = (x) => JSON.stringify(x);
-    const sel = this.dsel;
     const lines = [
       "digraph G {",
       `graph [rankdir=LR, pad=0, nodesep=0.25, ranksep=0.7, bgcolor="transparent", fontname="Helvetica", newrank=true];`,
       `node [shape=box, fixedsize=true, label="", style=invis];`,
       `edge [color="${color(t.muted)}", arrowsize=0.6, penwidth=1.1];`,
     ];
-    const bySvc = {};
-    for (const n of d.nodes) (bySvc[n.service] ??= []).push(n);
-    Object.keys(bySvc).sort().forEach((svc, i) => {
-      lines.push(`subgraph "cluster_${i}" { label=${q(svc)}; labeljust=l; fontsize=12; fontcolor="${color(t.muted)}"; color="${color(t.border)}"; style=rounded; margin=16;`);
-      for (const n of bySvc[svc]) {
-        const big = n.role === "changed";
+    const byGroup = {};
+    for (const n of d.nodes) (byGroup[n.group ?? n.service] ??= []).push(n);
+    Object.keys(byGroup).sort().forEach((g, i) => {
+      lines.push(`subgraph "cluster_${i}" { label=${q(g)}; labeljust=l; fontsize=12; fontcolor="${color(t.muted)}"; color="${color(t.border)}"; style=rounded; margin=16;`);
+      for (const n of byGroup[g]) {
+        const big = n.role === "changed" || n.kind === "class";
         const w = Math.max(big ? 1.7 : 1.35, n.qual.length * (big ? 0.088 : 0.078) + 0.45);
         lines.push(`${q(n.id)} [width=${w.toFixed(2)}, height=${big ? 0.56 : 0.44}];`);
       }
@@ -74,21 +78,7 @@ export class ChangesMethods {
       lines.push(`${q(e.from)} -> ${q(e.to)}${attrs.length ? ` [${attrs.join(", ")}]` : ""};`);
     }
     lines.push("}");
-    const dot = lines.join("\n");
-    const r = await exec("/bin/sh", ["-c", `printf '%s' "$1" | ${DOT} -Tjson0 && printf '\\n@@SVG@@\\n' && printf '%s' "$1" | ${DOT} -Tsvg`, "sh", dot]).catch(fail);
-    if (r.code !== 0) throw new Error(`dot: ${firstLine(r)}`);
-    const [json, svg] = r.stdout.split("\n@@SVG@@\n");
-    const g = JSON.parse(json), [, , W, H] = g.bb.split(",").map(Number);
-    const nodes = {};
-    for (const o of g.objects ?? []) {
-      if (!o.pos || o.nodes) continue;
-      const [x, y] = o.pos.split(",").map(Number);
-      nodes[o.name] = { x, y: H - y, w: Number(o.width) * 72, h: Number(o.height) * 72 };
-    }
-    const rel = `data/lens/diff-${hash(svg)}.svg`, abs = `${appHome()}/${rel}`;
-    const w = await exec("/bin/sh", ["-c", 'mkdir -p "$(dirname "$1")" && [ -f "$1" ] || printf "%s" "$2" > "$1"', "sh", abs, svg]).catch(fail);
-    if (w.code !== 0) throw new Error(`writing the diagram: ${firstLine(w)}`);
-    this.dlayout = { W, H, nodes, svg: rel };
+    return this.dotLayout(lines.join("\n"), prefix);
   }
 
   selectDiff(id, cx) {
@@ -104,13 +94,24 @@ export class ChangesMethods {
     if (!d || !L) return div().flex_1().p(20).text_color(t.dim).child(this.diffBusy ? "Reading the branch's changes (parsing functions, finding callers)…" : this.diffError ?? "No diff yet");
     if (!d.nodes.length) return v_flex().flex_1().p(20).gap(6).text_color(t.dim)
       .child(div().child(d.files.length ? `${d.files.length} files changed on ${d.branch}, but no functions in TypeScript, JavaScript or Python.` : `No changes on ${d.branch} vs ${d.base}.`));
-    const fit = Math.min(1.25, (this.canvasW - 48) / L.W), s = Math.max(0.3, Math.min(4, fit * this.zoom));
+    const s = this.scale(L);
+    const boxes = this.functionBoxes(t, d, L, s, this.dsel, (id, cx) => this.selectDiff(id, cx));
+    return this.zoomArea(t, "lens-diff", L, s, boxes)
+      .child(h_flex().absolute().left(16).bottom(12).gap(12).px(10).py(5).rounded(6).bg(t.popover).border_1().border_color(t.border).text_size(11).text_color(t.dim)
+        .children(["added", "modified", "deleted"].map((k) => h_flex().gap(5).items_center().child(div().w(7).h(7).rounded(4).bg(this.statusColor(t, k))).child(k)))
+        .child(div().child("· grey = callers and callees, unchanged · red dashed arrow = calls a removed function")));
+  }
+
+  // Function boxes over a laid-out graph. A double-click opens the function in Neovim.
+  functionBoxes(t, d, L, s, sel, onSelect) {
     const ts = Math.max(10.5, Math.min(13, 12.5 * s));
-    const nbr = this.dsel ? new Set(d.edges.flatMap((e) => (e.from === this.dsel ? [e.to] : e.to === this.dsel ? [e.from] : []))) : null;
-    const boxes = d.nodes.map((n) => {
+    const nbr = sel ? new Set(d.edges.flatMap((e) => (e.from === sel ? [e.to] : e.to === sel ? [e.from] : []))) : null;
+    return d.nodes.map((n) => {
       const p = L.nodes[n.id];
       if (!p) return null;
-      const c = this.statusColor(t, n.status), on = this.dsel === n.id, changed = n.role === "changed";
+      const on = sel === n.id, changed = n.role === "changed", big = changed || n.kind === "class";
+      const c = n.status ? this.statusColor(t, n.status) : t.accent;
+      const sub = changed ? `${n.status} · ${n.file.split("/").pop()}:${n.line}` : n.kind === "class" ? `class · ${n.file.split("/").pop()}:${n.line}` : null;
       return v_flex().id(`d-${n.id}`).absolute().left((p.x - p.w / 2) * s).top((p.y - p.h / 2) * s).w(p.w * s).h(p.h * s)
         .rounded(6).border_1().justify_center().px(6).cursor_pointer()
         .border_color(on ? t.accent : changed ? c : nbr?.has(n.id) ? t.muted : t.border)
@@ -118,14 +119,10 @@ export class ChangesMethods {
         .when(n.status === "deleted", (e) => e.border_dashed())
         .when(!!nbr && !on && !nbr.has(n.id), (e) => e.opacity(0.45))
         .hover((st) => st.border_color(t.accent))
-        .on_click((_e, cx) => this.selectDiff(n.id, cx))
-        .child(div().truncate().text_size(changed ? ts : ts - 1).when(changed, (e) => e.font_semibold()).text_color(changed ? t.foreground : t.muted).child(n.qual))
-        .when(changed, (e) => e.child(div().truncate().text_size(ts - 2.5).text_color(t.dim).child(`${n.status} · ${n.file.split("/").pop()}:${n.line}`)));
+        .on_click((e, cx) => { if (e.click_count === 2) { if (n.status !== "deleted") this.openFile({ file: n.file, line: n.line }, "nvim"); } else onSelect(n.id, cx); })
+        .child(div().truncate().text_size(big ? ts : ts - 1).when(big, (e) => e.font_semibold()).text_color(big || !n.role ? t.foreground : t.muted).child(n.qual))
+        .when(!!sub, (e) => e.child(div().truncate().text_size(ts - 2.5).text_color(t.dim).child(sub)));
     }).filter(Boolean);
-    return this.zoomArea(t, "lens-diff", L, s, boxes)
-      .child(h_flex().absolute().left(16).bottom(12).gap(12).px(10).py(5).rounded(6).bg(t.popover).border_1().border_color(t.border).text_size(11).text_color(t.dim)
-        .children(["added", "modified", "deleted"].map((k) => h_flex().gap(5).items_center().child(div().w(7).h(7).rounded(4).bg(this.statusColor(t, k))).child(k)))
-        .child(div().child("· grey = callers and callees, unchanged · red dashed arrow = calls a removed function")));
   }
 
   codeLines(t, lines) {

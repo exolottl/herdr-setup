@@ -14,6 +14,16 @@
       "words": "lens diff changes functions call graph callers branch review"
     },
     {
+      "title": "Lens: open the selected service or module",
+      "command": "lens.drill",
+      "words": "lens drill down open service modules module functions inside zoom into"
+    },
+    {
+      "title": "Lens: up one level",
+      "command": "lens.up",
+      "words": "lens drill up back parent level breadcrumb"
+    },
+    {
       "title": "Lens: show the architecture map",
       "command": "lens.map",
       "words": "lens map architecture"

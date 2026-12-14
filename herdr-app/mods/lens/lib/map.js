@@ -126,8 +126,7 @@ export class MapMethods {
   canvas(t) {
     const L = this.layout;
     if (!L) return div().flex_1().p(20).text_color(t.dim).child(this.busy || this.error || "No map yet");
-    // Zoom multiplies the fit-to-width scale: pinch, cmd-scroll, the +/- buttons, or + - 0 keys.
-    const fit = Math.min(1.25, (this.canvasW - 48) / L.W), s = Math.max(0.3, Math.min(4, fit * this.zoom));
+    const s = this.scale(L);
     const ts = Math.max(10.5, Math.min(13, 12.5 * s));
     const noted = new Set(this.notes.map((n) => n.target));
     const boxes = this.arch.nodes.map((n) => {
@@ -140,7 +139,7 @@ export class MapMethods {
         .border_color(on ? t.accent : linked ? c : c + "99").bg(on ? t.accent + "26" : t.background)
         .when(n.kind === "external", (e) => e.border_dashed())
         .hover((st) => st.border_color(t.accent))
-        .on_click((_e, cx) => this.select({ type: "node", id: n.id }, cx))
+        .on_click((e, cx) => { if (e.click_count === 2 && this.canDrill(n)) this.openService(n, cx); else if (e.click_count < 2) this.select({ type: "node", id: n.id }, cx); })
         .child(h_flex().gap(4).items_center()
           .child(div().w(6).h(6).rounded(3).bg(c))
           .child(div().text_size(ts).font_semibold().text_color(t.foreground).child(n.label))
@@ -152,11 +151,11 @@ export class MapMethods {
       .when(this.sel?.type === "edge" && this.sel.id === l.id, (e) => e.border_1().border_color(t.accent))
       .hover((st) => st.bg(t.hover + "88"))
       .on_click((_e, cx) => this.select({ type: "edge", id: l.id }, cx)));
-    return this.zoomArea(t, "lens-canvas", L, s, [...labels, ...boxes])
+    return this.zoomArea(t, "lens-canvas", L, s, [...labels, ...boxes], this.scrollFor("map"))
       .child(h_flex().absolute().left(16).bottom(12).gap(12).px(10).py(5).rounded(6).bg(t.popover).border_1().border_color(t.border).text_size(11).text_color(t.dim)
         .children(["app", "lib", "store", "cache", "queue", "storage", "external"].filter((k) => this.arch.nodes.some((n) => n.kind === k))
           .map((k) => h_flex().gap(5).items_center().child(div().w(7).h(7).rounded(4).bg(this.kindColor(t, k))).child(KIND_NAME[k])))
-        .child(div().child("· dotted = import · select a box to see its external APIs")));
+        .child(div().child("· dotted = import · select a box to see its external APIs · double-click a service to open it")));
   }
 
   evidenceList(t, evidence) {
@@ -176,6 +175,7 @@ export class MapMethods {
     const notes = this.notes.filter((n) => n.target === (tg?.id ?? "system"));
     let body;
     if (this.view === "changes") body = this.diffBody(t);
+    else if (this.level()) body = this.levelBody(t);
     else if (!a) body = v_flex().child(div().text_color(t.dim).child(this.error ?? "Build the map to begin."));
     else if (!s) {
       const k = {}; for (const n of a.nodes) k[n.kind] = (k[n.kind] ?? 0) + 1;
@@ -196,6 +196,7 @@ export class MapMethods {
       body = v_flex()
         .child(h_flex().gap(8).items_center().child(div().w(9).h(9).rounded(5).bg(this.kindColor(t, n.kind))).child(div().text_size(15).font_semibold().child(n.label)))
         .child(div().text_size(11.5).text_color(t.dim).child(`${KIND_NAME[n.kind] ?? n.kind} · ${n.sub}${n.dir ? ` · ${n.dir}/` : ""}`))
+        .when(this.canDrill(n), (e) => e.child(h_flex().pt(8).child(this.button(t, "open-service", "Open modules", (cx) => this.openService(n, cx), { solid: true }))))
         .when(out.length > 0, (e) => e.child(this.section(t, `CALLS (${out.length})`)).children(out.map((x) => link(x, `→ ${a.nodes.find((m) => m.id === x.to)?.label ?? x.to}`))))
         .when(inn.length > 0, (e) => e.child(this.section(t, `CALLED BY (${inn.length})`)).children(inn.map((x) => link(x, `← ${a.nodes.find((m) => m.id === x.from)?.label ?? x.from}`))))
         .when(n.evidence.length > 0, (e) => e.child(this.section(t, "EVIDENCE")).child(this.evidenceList(t, n.evidence)));

@@ -11,6 +11,8 @@ export const still = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propag
 export const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 export const KIND_NAME = { app: "service", lib: "library", store: "database", cache: "cache", queue: "queue", storage: "object storage", external: "external API" };
 export const edgeId = (e) => `${e.from}->${e.to}`;
+// File names under <lens_dir>/modules/, the same rule as the CLI: "." is "_root", "/" becomes "--".
+export const slug = (dir) => (dir === "." ? "_root" : dir.replaceAll("/", "--"));
 
 // The repo of the focused pane, else a folder picked for this space, else the space's folder.
 export function location() {
