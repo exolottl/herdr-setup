@@ -23,8 +23,8 @@ def parser(lang: str):
     return _parsers[lang]
 
 
-def _calls(node, lang: str, out: dict):
-    """Called names -> number of call sites."""
+def _calls(node, lang: str, out: dict, first: dict | None = None):
+    """Called names -> number of call sites; first (when given) gets each name's first call line, 1-based."""
     t = node.type
     n = None
     if lang == "py" and t == "call":
@@ -40,8 +40,10 @@ def _calls(node, lang: str, out: dict):
     if n is not None:
         k = n.text.decode()
         out[k] = out.get(k, 0) + 1
+        if first is not None and k not in first:
+            first[k] = node.start_point[0] + 1
     for c in node.children:
-        _calls(c, lang, out)
+        _calls(c, lang, out, first)
 
 
 FN_VALUES = {"arrow_function", "function_expression", "function", "generator_function"}
@@ -50,8 +52,8 @@ FN_VALUES = {"arrow_function", "function_expression", "function", "generator_fun
 def functions(src: bytes, lang: str, calls: bool = True, classes: bool = False, root=None) -> list[dict]:
     """Top-level and class-member functions: name, qualified name, 1-based line span, names they call.
 
-    Each entry also has kind (function|method, or class when classes=True), exported, and callsites
-    (name -> count). calls=False skips walking function bodies, the slow part, when only the outline is wanted.
+    Each entry also has kind (function|method, or class when classes=True), exported, callsites
+    (name -> count) and calllines (name -> first call line). Nested classes are qualified: Outer.Meta. calls=False skips walking function bodies, the slow part, when only the outline is wanted.
     """
     out: list[dict] = []
     try:
@@ -62,10 +64,12 @@ def functions(src: bytes, lang: str, calls: bool = True, classes: bool = False, 
 
     def add(name, node, cls, exported, kind=None):
         sites: dict = {}
+        first: dict = {}
         if calls and kind != "class":
-            _calls(node, lang, sites)
-        out.append({"name": name, "qual": f"{cls}.{name}" if cls and kind != "class" else name,
+            _calls(node, lang, sites, first)
+        out.append({"name": name, "qual": f"{cls}.{name}" if cls else name,
                     "start": node.start_point[0] + 1, "end": node.end_point[0] + 1, "calls": set(sites), "callsites": sites,
+                    "calllines": first,
                     "kind": kind or ("method" if cls else "function"), "exported": exported})
 
     def visit(node, cls=None, exp=False):
@@ -82,11 +86,15 @@ def functions(src: bytes, lang: str, calls: bool = True, classes: bool = False, 
                     name = inner.child_by_field_name("name").text.decode()
                     pub = cls is None and not name.startswith("_")
                     if classes:
-                        add(name, c, None, pub, "class")
-                    visit(inner.child_by_field_name("body"), name, pub)
+                        add(name, c, cls, pub, "class")
+                    # A nested class (Django's Meta) is qualified by its outer class, so ids stay unique.
+                    visit(inner.child_by_field_name("body"), f"{cls}.{name}" if cls else name, pub)
                 continue
             if t in ("export_statement",):
                 visit(c, cls, True)
+                v = c.child_by_field_name("value")
+                if v is not None and v.type == "identifier":  # export default foo
+                    named_exports.add(v.text.decode())
                 for ec in c.children:
                     if ec.type == "export_clause":
                         for sp in ec.children:

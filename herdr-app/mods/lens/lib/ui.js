@@ -40,7 +40,8 @@ export class UiMethods {
       .on_size_change((size, cx) => { const w = size.width / (settings().zoom || 1); if (Math.abs(w - this.canvasW) > 8) { this.canvasW = w; cx.notify(); } })
       .on_pinch((e, cx) => this.zoomBy(1 + e.delta, cx))
       .on_scroll_wheel((e, cx) => { if (e.modifiers.platform || e.modifiers.control) { cx.stop_propagation(); this.zoomBy(e.delta.y > 0 ? 1.1 : 1 / 1.1, cx); } })
-      .child(div().id(`${id}-scroll`).absolute().inset_0().overflow_scroll().p(24).when(!!scroll, (e) => e.track_scroll(scroll))
+      // Bottom padding keeps the last row clear of the legend; top padding clears the focus bar.
+      .child(div().id(`${id}-scroll`).absolute().inset_0().overflow_scroll().p(24).pb(56).when(!!this.focusOf(), (e) => e.pt(56)).when(!!scroll, (e) => e.track_scroll(scroll))
         .child(div().relative().w(L.W * s).h(L.H * s).flex_none()
           .child(image(L.svg).absolute().left(0).top(0).w(L.W * s).h(L.H * s))
           .children(children)))
@@ -48,7 +49,8 @@ export class UiMethods {
         .child(this.button(t, `${id}-zout`, "−", (cx) => this.zoomBy(1 / 1.25, cx)))
         .child(div().w(46).text_center().text_size(11.5).text_color(t.muted).child(`${Math.round(s * 100)}%`))
         .child(this.button(t, `${id}-zin`, "+", (cx) => this.zoomBy(1.25, cx)))
-        .child(this.button(t, `${id}-zfit`, "Fit", (cx) => { this.zoom = 1; cx.notify(); })));
+        .child(this.button(t, `${id}-zfit`, "Fit", (cx) => { this.zoom = 1; cx.notify(); })))
+      .when(!!this.focusOf(), (e) => e.child(this.focusBar(t)));
   }
 
   // ---- drawing ----

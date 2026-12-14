@@ -9,6 +9,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, readTextFile, theme } from "herdr";
 import { LENS, fail, firstLine, still, edgeId, slug } from "./util.js";
+import { REST } from "./focus.js";
 
 const DRILLABLE = new Set(["app", "lib"]);
 
@@ -17,7 +18,8 @@ export class DrillMethods {
 
   canDrill(n) { return !!n && n.dir != null && DRILLABLE.has(n.kind); }
 
-  scrollFor(key) { return (this.scrolls[key] ??= ScrollHandle.new()); }
+  // Handles are made in init (the Map) and pushLevel, never in render, which may not create state.
+  scrollFor(key) { return this.scrolls[key] ?? null; }
 
   // ---- moving between levels ----
 
@@ -28,16 +30,18 @@ export class DrillMethods {
 
   openModule(m, cx) {
     if (!m) return;
-    this.pushLevel({ kind: "module", key: `m:${m.dir}`, label: m.label, arg: m.dir, file: `modules/${slug(m.dir)}.module.json` }, cx);
+    const service = this.levels.findLast((l) => l.kind === "service")?.arg ?? null;
+    this.pushLevel({ kind: "module", key: `m:${m.dir}`, label: m.label, arg: m.dir, service, file: `modules/${slug(m.dir)}.module.json` }, cx);
   }
 
-  pushLevel(lv, cx) {
-    this.levels.push({ ...lv, data: null, layout: null, sel: null, busy: "", error: null });
+  pushLevel(lv, cx, focus = null) {
+    this.scrolls[lv.key] ??= ScrollHandle.new();
+    this.levels.push({ ...lv, data: null, view: null, layout: null, sel: null, focus, busy: "", error: null });
     this.loadLevel(this.levels.at(-1), cx);
   }
 
   // Back to level i: 0 is the Map.
-  goLevel(i, cx) { if (i < this.levels.length) { this.levels.length = i; cx.notify(); } }
+  goLevel(i, cx) { if (i < this.levels.length) { this.levels.length = i; this.saveFocus(); cx.notify(); } }
 
   up(cx) { if (this.view === "map" && this.levels.length) this.goLevel(this.levels.length - 1, cx); }
 
@@ -46,7 +50,7 @@ export class DrillMethods {
     if (this.view !== "map") return;
     const lv = this.level();
     if (!lv) { if (this.sel?.type === "node") this.openService(this.arch?.nodes.find((n) => n.id === this.sel.id), cx); }
-    else if (lv.kind === "service" && lv.sel?.type === "node") this.openModule(lv.data?.modules.find((m) => m.id === lv.sel.id), cx);
+    else if (lv.kind === "service" && lv.sel?.type === "node" && lv.sel.id !== REST) this.openModule(lv.data?.modules.find((m) => m.id === lv.sel.id), cx);
   }
 
   // From a function's "calls outside", open the other module of the same service in place of this one.
@@ -70,7 +74,7 @@ export class DrillMethods {
         let data = text ? JSON.parse(text) : null;
         if (!data || !sameCommit(data.commit, head)) {
           cx.notify();
-          const args = lv.kind === "service" ? ["modules", "--repo", root, "--service", lv.arg] : ["module", "--repo", root, "--path", lv.arg];
+          const args = lv.kind === "service" ? ["modules", "--repo", root, "--service", lv.arg] : ["module", "--repo", root, "--path", lv.arg, ...(lv.service ? ["--service", lv.service] : [])];
           const r = await exec(LENS, args, { timeout: 300000 }).catch(fail);
           if (r.code !== 0) throw new Error(`lens ${args[0]}: ${firstLine(r)}`);
           text = await readTextFile(path);
@@ -102,8 +106,10 @@ export class DrillMethods {
     });
   }
 
+  // Lays out the level as shown: its focused graph when focused (lib/focus.js), else all of it.
   async layoutLevel(lv) {
-    return lv.kind === "module" ? this.layoutFunctions(lv.data, lv.sel, "module") : this.layoutModules(lv.data, lv.sel);
+    const v = (lv.view = this.levelView(lv));
+    return lv.kind === "module" ? this.layoutFunctions(v, lv.sel, "module") : this.layoutModules(v, lv.sel);
   }
 
   async layoutModules(d, sel) {
@@ -128,7 +134,9 @@ export class DrillMethods {
     return this.dotLayout(lines.join("\n"), "modules");
   }
 
-  moduleSub(m) { return `${m.files} files · ${m.functions} fn${m.classes ? ` · ${m.classes} classes` : ""}`; }
+  moduleSub(m) {
+    if (m.rest) return `${plural(m.rest, "module")} hidden · ${m.functions} fn`; return `${plural(m.files, "file")} · ${m.functions} fn${m.classes ? ` · ${plural(m.classes, "class", "classes")}` : ""}`;
+  }
 
   selectLevel(sel, cx) {
     const lv = this.level();
@@ -141,7 +149,8 @@ export class DrillMethods {
 
   stepLevel(by, cx) {
     const lv = this.level();
-    const ids = lv?.data ? (lv.kind === "module" ? lv.data.nodes : lv.data.modules).map((n) => n.id) : [];
+    const v = lv?.view ?? lv?.data;
+    const ids = v ? (lv.kind === "module" ? v.nodes : v.modules).map((n) => n.id) : [];
     if (!ids.length) return;
     const cur = lv.kind === "module" ? ids.indexOf(lv.sel) : lv.sel?.type === "node" ? ids.indexOf(lv.sel.id) : -1;
     const next = ids[(cur < 0 ? (by > 0 ? 0 : ids.length - 1) : (cur + by + ids.length) % ids.length)];
@@ -151,7 +160,7 @@ export class DrillMethods {
 
   // For asking an agent about the selection (see ask.js).
   levelTarget() {
-    const lv = this.level(), d = lv?.data;
+    const lv = this.level(), d = lv?.view ?? lv?.data;
     if (!d) return { id: lv?.arg ?? "system", text: `the ${lv?.kind} ${lv?.label}`, evidence: [] };
     if (lv.kind === "module") {
       const n = lv.sel && d.nodes.find((x) => x.id === lv.sel);
@@ -184,7 +193,7 @@ export class DrillMethods {
   }
 
   levelCanvas(t) {
-    const lv = this.level(), L = lv.layout, d = lv.data;
+    const lv = this.level(), L = lv.layout, d = lv.view ?? lv.data;
     if (!d || !L) return div().flex_1().p(20).text_color(lv.error ? t.blocked : t.dim).child(lv.error || lv.busy || "Loading…");
     const s = this.scale(L), scroll = this.scrollFor(lv.key);
     if (lv.kind === "module") {
@@ -204,7 +213,10 @@ export class DrillMethods {
         .border_color(on ? t.accent : linked?.has(m.id) ? t.muted : t.border).bg(on ? t.accent + "26" : t.background)
         .when(!!linked && !on && !linked.has(m.id), (e) => e.opacity(0.5))
         .hover((st) => st.border_color(t.accent))
-        .on_click((e, cx) => (e.click_count === 2 ? this.openModule(m, cx) : this.selectLevel({ type: "node", id: m.id }, cx)))
+        .when(!!m.rest, (e) => e.border_dashed())
+        .when(lv.focus?.id === m.id, (e) => e.border_2().border_color(t.accent))
+        // A double-click takes the same path as lens.drill (openModule); on the rest box it leaves focus.
+        .on_click((e, cx) => (e.click_count === 2 ? (m.rest ? this.setFocus(null, cx) : this.openModule(m, cx)) : this.selectLevel({ type: "node", id: m.id }, cx)))
         .child(div().text_size(ts).font_semibold().text_color(t.foreground).child(m.label))
         .child(div().text_size(ts - 2).text_color(t.dim).child(this.moduleSub(m)));
     }).filter(Boolean);
@@ -221,7 +233,7 @@ export class DrillMethods {
   }
 
   levelBody(t) {
-    const lv = this.level(), d = lv.data;
+    const lv = this.level(), d = lv.view ?? lv.data;
     if (!d) return v_flex().child(div().text_color(lv.error ? t.blocked : t.dim).child(lv.error || lv.busy || "Loading…"));
     const warn = (e) => e.child(div().pt(4).text_size(11).text_color(t.blocked).child("Large: this level is cut short (truncated)."));
     const row = (id, left, right, onClick) => h_flex().id(id).gap(6).py(2).cursor_pointer().hover((st) => st.text_color(t.accent)).on_click((_e, cx) => onClick(cx))
@@ -240,12 +252,14 @@ export class DrillMethods {
     if (lv.sel.type === "node") {
       const m = d.modules.find((x) => x.id === lv.sel.id);
       if (!m) return v_flex();
+      if (m.rest) return this.restBody(t, `${plural(m.rest, "module")} of ${lv.label} folded away by focus.`);
       const out = d.edges.filter((e) => e.from === m.id), inn = d.edges.filter((e) => e.to === m.id);
       const link = (e, arrow, other) => row(`me-${arrow}-${edgeId(e)}`, `${arrow} ${label(other)}`, `${e.count} import${e.count > 1 ? "s" : ""}`, (cx) => this.selectLevel({ type: "edge", id: edgeId(e) }, cx));
       return v_flex()
         .child(div().text_size(15).font_semibold().child(m.label))
-        .child(div().text_size(11.5).text_color(t.dim).child(`${m.dir}/ · ${m.files} files · ${m.functions} functions · ${m.classes} classes · ${m.loc} loc`))
-        .child(h_flex().pt(8).child(this.button(t, "open-module", "Open module", (cx) => this.openModule(m, cx), { solid: true })))
+        .child(div().text_size(11.5).text_color(t.dim).child(`${m.dir}/ · ${plural(m.files, "file")} · ${plural(m.functions, "function")} · ${plural(m.classes, "class", "classes")} · ${m.loc} loc`))
+        .child(h_flex().pt(8).gap(6).child(this.button(t, "open-module", "Open module", (cx) => this.openModule(m, cx), { solid: true }))
+          .child(this.button(t, "focus-module", "Focus", (cx) => this.focusOn(m.id, cx))))
         .when(out.length > 0, (e) => e.child(this.section(t, `IMPORTS (${out.length})`)).children(out.map((x) => link(x, "→", x.to))))
         .when(inn.length > 0, (e) => e.child(this.section(t, `IMPORTED BY (${inn.length})`)).children(inn.map((x) => link(x, "←", x.from))));
     }
@@ -256,9 +270,17 @@ export class DrillMethods {
       .child(this.section(t, "EVIDENCE")).child(this.evidenceList(t, e.evidence)) : v_flex();
   }
 
+  restBody(t, text) {
+    return v_flex()
+      .child(div().text_size(15).font_semibold().child("Rest (outside the focus)"))
+      .child(div().pt(4).text_size(12).text_color(t.muted).child(text))
+      .child(div().pt(4).text_size(11.5).text_color(t.dim).child("The arrows to and from it count the links they stand for. Raise hops or press Esc to see more."));
+  }
+
   moduleBody(t, lv, d, row, warn) {
     const byId = Object.fromEntries(d.nodes.map((n) => [n.id, n]));
     const n = lv.sel && byId[lv.sel];
+    if (n?.kind === "rest") return this.restBody(t, `${plural(n.rest, "function")} of ${d.path} folded away by focus.`);
     if (!n) {
       const files = {}; for (const x of d.nodes) files[x.file] = (files[x.file] ?? 0) + 1;
       return v_flex()
@@ -278,6 +300,7 @@ export class DrillMethods {
       .child(h_flex().id("mopen").gap(6).cursor_pointer().on_click((_e, _cx) => this.openFile({ file: n.file, line: n.line }, "nvim"))
         .child(div().text_size(11.5).text_color(t.accent).child(`${n.file}:${n.line}`))
         .child(div().text_size(11.5).text_color(t.dim).child(`· ${n.kind}${n.exported ? " · exported" : ""} · ${n.end - n.line + 1} lines`)))
+      .child(h_flex().pt(8).child(this.button(t, "focus-fn", "Focus", (cx) => this.focusOn(n.id, cx))))
       .when(callers.length > 0, (e) => e.child(this.section(t, `CALLED BY (${callers.length})`)).children(callers.map((x) => link(x, "←"))))
       .when(callees.length > 0, (e) => e.child(this.section(t, `CALLS (${callees.length})`)).children(callees.map((x) => link(x, "→"))))
       .when(outside.length > 0, (e) => e.child(this.section(t, `CALLS IN OTHER MODULES (${outside.length})`))
@@ -285,6 +308,8 @@ export class DrillMethods {
       .when(!callers.length && !callees.length && !outside.length, (e) => e.child(div().pt(8).text_size(11.5).text_color(t.dim).child("No calls to or from it found inside this module.")));
   }
 }
+
+function plural(n, one, many = `${one}s`) { return `${n} ${n === 1 ? one : many}`; }
 
 // Short shas from different git calls can differ in length; one prefixing the other is the same commit.
 function sameCommit(a, b) { return !!a && !!b && (a.startsWith(b) || b.startsWith(a)); }

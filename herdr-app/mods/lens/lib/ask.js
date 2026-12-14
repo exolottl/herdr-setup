@@ -26,7 +26,7 @@ export class AskMethods {
       return { id: "branch", text: `the changes on branch ${d?.branch ?? "?"} vs ${d?.base ?? "base"}`, evidence: [] };
     }
     if (this.level()) return this.levelTarget();
-    const a = this.arch, s = this.sel;
+    const a = this.archView ?? this.arch, s = this.sel;
     if (!a || !s) return { id: "system", text: `the whole system of ${a?.name ?? "this repo"}`, evidence: [] };
     if (s.type === "node") {
       const n = a.nodes.find((x) => x.id === s.id);

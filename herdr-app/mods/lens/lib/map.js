@@ -21,7 +21,7 @@ export class MapMethods {
         }
         if (top?.code !== 0) { this.root = null; this.arch = null; this.error = `No git repo in ${loc.tries.join(" or ")}. Pick a folder.`; return; }
         const root = top.stdout.trim();
-        if (root !== this.root) { this.sel = null; this.layout = null; this.arch = null; }
+        if (root !== this.root) { this.sel = null; this.layout = null; this.arch = null; this.archView = null; this.levels = []; this.mapFocus = null; }
         this.root = root;
         this.gitDir = (await exec("git", ["rev-parse", "--absolute-git-dir"], { cwd: root }).catch(fail)).stdout.trim();
         this.head = (await exec("git", ["rev-parse", "--short", "HEAD"], { cwd: root }).catch(fail)).stdout.trim();
@@ -36,6 +36,7 @@ export class MapMethods {
         this.archText = text;
         this.arch = JSON.parse(text);
         await this.readNotes();
+        this.restoreFocus(cx);
         await this.relayout();
       } catch (e) { this.error = String(e.message ?? e); }
       finally { this.busy = ""; cx.notify(); if (this.root) this.loadDiff(cx); }
@@ -56,7 +57,8 @@ export class MapMethods {
 
   // Graphviz places the boxes (json0) and draws the edges (svg); boxes are drawn natively over the svg.
   async relayout() {
-    const a = this.arch, t = theme();
+    // The Map as shown: its focused graph when focused (lib/focus.js), else all of it.
+    const a = (this.archView = this.mapView()), t = theme();
     if (!a) return;
     const sel = this.sel, touches = (e) => sel && (sel.type === "edge" ? edgeId(e) === sel.id : e.from === sel.id || e.to === sel.id);
     const color = (c) => (c ?? "#888888").slice(0, 7);
@@ -83,10 +85,10 @@ export class MapMethods {
       const hot = touches(e);
       // SDK links to external APIs show only for the selected box: drawn always, they bury the service graph.
       if (e.kind === "external" && !hot) { hidden.add(edgeId(e)); lines.push(`"${e.from}" -> "${e.to}" [style=invis];`); continue; }
-      const style = e.kind === "import" ? "dotted" : e.kind === "external" ? "dashed" : "solid";
+      const style = e.kind === "import" ? "dotted" : e.kind === "external" || e.kind === "rest" ? "dashed" : "solid";
       const attrs = [`label=" ${e.label} "`, `style=${style}`];
       if (hot) attrs.push(`color="${color(t.accent)}"`, `fontcolor="${color(t.accent)}"`, "penwidth=2");
-      else if (e.kind === "import" || e.kind === "external") attrs.push(`color="${color(t.dim)}"`, `fontcolor="${color(t.dim)}"`);
+      else if (e.kind === "import" || e.kind === "external" || e.kind === "rest") attrs.push(`color="${color(t.dim)}"`, `fontcolor="${color(t.dim)}"`);
       lines.push(`"${e.from}" -> "${e.to}" [${attrs.join(", ")}];`);
     }
     lines.push("}");
@@ -120,7 +122,7 @@ export class MapMethods {
   }
 
   kindColor(t, kind) {
-    return { app: t.accent, lib: t.muted, store: t.ansi4, cache: t.ansi1, queue: t.ansi3, storage: t.ansi6, external: t.dim }[kind] ?? t.border;
+    return { app: t.accent, lib: t.muted, store: t.ansi4, cache: t.ansi1, queue: t.ansi3, storage: t.ansi6, external: t.dim, rest: t.dim }[kind] ?? t.border;
   }
 
   canvas(t) {
@@ -129,17 +131,25 @@ export class MapMethods {
     const s = this.scale(L);
     const ts = Math.max(10.5, Math.min(13, 12.5 * s));
     const noted = new Set(this.notes.map((n) => n.target));
-    const boxes = this.arch.nodes.map((n) => {
+    const A = this.archView ?? this.arch;
+    const boxes = A.nodes.map((n) => {
       const p = L.nodes[n.id];
       if (!p) return null;
       const c = this.kindColor(t, n.kind), on = this.sel?.type === "node" && this.sel.id === n.id;
-      const linked = this.sel && this.sel.type === "node" && this.arch.edges.some((e) => (e.from === this.sel.id && e.to === n.id) || (e.to === this.sel.id && e.from === n.id));
+      const linked = this.sel && this.sel.type === "node" && A.edges.some((e) => (e.from === this.sel.id && e.to === n.id) || (e.to === this.sel.id && e.from === n.id));
       return v_flex().id(`n-${n.id}`).absolute().left((p.x - p.w / 2) * s).top((p.y - p.h / 2) * s).w(p.w * s).h(p.h * s)
         .rounded(7).border_1().justify_center().items_center().cursor_pointer().gap(1)
         .border_color(on ? t.accent : linked ? c : c + "99").bg(on ? t.accent + "26" : t.background)
         .when(n.kind === "external", (e) => e.border_dashed())
         .hover((st) => st.border_color(t.accent))
-        .on_click((e, cx) => { if (e.click_count === 2 && this.canDrill(n)) this.openService(n, cx); else if (e.click_count < 2) this.select({ type: "node", id: n.id }, cx); })
+        .when(n.kind === "rest", (e) => e.border_dashed())
+        .when(this.mapFocus?.id === n.id, (e) => e.border_2().border_color(t.accent))
+        // A double-click takes the same path as lens.drill (openService); on the rest box it leaves focus.
+        .on_click((e, cx) => {
+          if (e.click_count < 2) this.select({ type: "node", id: n.id }, cx);
+          else if (n.kind === "rest") this.setFocus(null, cx);
+          else if (this.canDrill(n)) this.openService(n, cx);
+        })
         .child(h_flex().gap(4).items_center()
           .child(div().w(6).h(6).rounded(3).bg(c))
           .child(div().text_size(ts).font_semibold().text_color(t.foreground).child(n.label))
@@ -153,7 +163,7 @@ export class MapMethods {
       .on_click((_e, cx) => this.select({ type: "edge", id: l.id }, cx)));
     return this.zoomArea(t, "lens-canvas", L, s, [...labels, ...boxes], this.scrollFor("map"))
       .child(h_flex().absolute().left(16).bottom(12).gap(12).px(10).py(5).rounded(6).bg(t.popover).border_1().border_color(t.border).text_size(11).text_color(t.dim)
-        .children(["app", "lib", "store", "cache", "queue", "storage", "external"].filter((k) => this.arch.nodes.some((n) => n.kind === k))
+        .children(["app", "lib", "store", "cache", "queue", "storage", "external"].filter((k) => A.nodes.some((n) => n.kind === k))
           .map((k) => h_flex().gap(5).items_center().child(div().w(7).h(7).rounded(4).bg(this.kindColor(t, k))).child(KIND_NAME[k])))
         .child(div().child("· dotted = import · select a box to see its external APIs · double-click a service to open it")));
   }
@@ -171,7 +181,7 @@ export class MapMethods {
   }
 
   panel(t) {
-    const a = this.arch, s = this.sel, tg = this.target();
+    const a = this.archView ?? this.arch, s = this.sel, tg = this.target();
     const notes = this.notes.filter((n) => n.target === (tg?.id ?? "system"));
     let body;
     if (this.view === "changes") body = this.diffBody(t);
@@ -196,7 +206,10 @@ export class MapMethods {
       body = v_flex()
         .child(h_flex().gap(8).items_center().child(div().w(9).h(9).rounded(5).bg(this.kindColor(t, n.kind))).child(div().text_size(15).font_semibold().child(n.label)))
         .child(div().text_size(11.5).text_color(t.dim).child(`${KIND_NAME[n.kind] ?? n.kind} · ${n.sub}${n.dir ? ` · ${n.dir}/` : ""}`))
-        .when(this.canDrill(n), (e) => e.child(h_flex().pt(8).child(this.button(t, "open-service", "Open modules", (cx) => this.openService(n, cx), { solid: true }))))
+        .when(n.kind === "rest", (e) => e.child(div().pt(6).text_size(11.5).text_color(t.dim).child("Folded away by focus. The arrows to and from it count the links they stand for; raise hops or press Esc to see more.")))
+        .when(n.kind !== "rest", (e) => e.child(h_flex().pt(8).gap(6)
+          .when(this.canDrill(n), (e) => e.child(this.button(t, "open-service", "Open modules", (cx) => this.openService(n, cx), { solid: true })))
+          .child(this.button(t, "focus-node", "Focus", (cx) => this.focusOn(n.id, cx)))))
         .when(out.length > 0, (e) => e.child(this.section(t, `CALLS (${out.length})`)).children(out.map((x) => link(x, `→ ${a.nodes.find((m) => m.id === x.to)?.label ?? x.to}`))))
         .when(inn.length > 0, (e) => e.child(this.section(t, `CALLED BY (${inn.length})`)).children(inn.map((x) => link(x, `← ${a.nodes.find((m) => m.id === x.from)?.label ?? x.from}`))))
         .when(n.evidence.length > 0, (e) => e.child(this.section(t, "EVIDENCE")).child(this.evidenceList(t, n.evidence)));

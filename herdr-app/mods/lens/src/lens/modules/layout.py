@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import posixpath
+import re
 from pathlib import Path
 
 from ..files import SKIP_PATH
@@ -10,6 +11,8 @@ from ..parse.functions import CODE_EXT
 from ..repo import git, lens_dir
 
 MAX_MODULES, MIN_FILES = 25, 3
+# Served or copied as-is, not the service's own code (a vendored editor bundle in public/ is not a module).
+STATIC = re.compile(r"(^|/)(public|static|third_party)/|\.d\.ts$")
 MAX_BYTES = 300_000  # bigger code files are generated (seed data, bundles): skipped, as in parse/search.py
 
 
@@ -62,7 +65,7 @@ def code_files(root: Path, sdir: str) -> list[str]:
     out = git(root, "ls-files", "-z", "-co", "--exclude-standard", "--", "." if sdir == "." else sdir)
     files = []
     for f in sorted(set(out.split("\0"))):
-        if f and Path(f).suffix in CODE_EXT and not SKIP_PATH.search(f):
+        if f and Path(f).suffix in CODE_EXT and not SKIP_PATH.search(f) and not STATIC.search(f):
             p = root / f
             try:
                 if p.is_file() and p.stat().st_size <= MAX_BYTES:
@@ -79,18 +82,43 @@ def module_id(sdir: str, key: tuple) -> str:
 
 
 def partition(files: list[str], sdir: str) -> dict[str, str]:
-    """file -> module id. The deepest folder level with at most MAX_MODULES folders, then folders with fewer
-    than MIN_FILES code files folded into their parent. Files directly in sdir are the module sdir itself."""
+    """file -> module id. Start from the top folders, then keep opening the biggest module into its subfolders while
+    that keeps at most MAX_MODULES modules; folders with fewer than MIN_FILES code files then fold into their parent.
+    Files directly in sdir are the module sdir itself."""
     parts = {}
     for f in files:
         rel = f if sdir == "." else f[len(sdir) + 1:]
         parts[f] = tuple(rel.split("/")[:-1])
-    depth, deepest = 1, max((len(p) for p in parts.values()), default=0)
-    for d in range(1, deepest + 1):
-        if len({p[:d] for p in parts.values()}) > MAX_MODULES:
+    mods = {p[:1] for p in parts.values()}
+    closed: set = set()
+
+    def owner(p):
+        while p not in mods:
+            p = p[:-1]
+        return p
+
+    # A single wrapper folder (src/, app/) or one huge folder next to small ones gets opened too.
+    while True:
+        size: dict[tuple, int] = {}
+        for p in parts.values():
+            o = owner(p)
+            size[o] = size.get(o, 0) + 1
+        open_ = [m for m in sorted(size, key=lambda m: (-size[m], m)) if m not in closed]
+        split = False
+        for m in open_:
+            kids = {p[:len(m) + 1] for p in parts.values() if owner(p) == m}
+            if kids == {m}:  # only files, no subfolders
+                closed.add(m)
+                continue
+            if len(mods) - 1 + len(kids) > MAX_MODULES:
+                closed.add(m)
+                continue
+            mods = (mods - {m}) | kids
+            split = True
             break
-        depth = d
-    key = {f: p[:depth] for f, p in parts.items()}
+        if not split:
+            break
+    key = {f: owner(p) for f, p in parts.items()}
     changed = True
     while changed:
         changed = False
@@ -107,6 +135,20 @@ def partition(files: list[str], sdir: str) -> dict[str, str]:
                     key[f] = k[:-1]
             changed = True
     return {f: module_id(sdir, k) for f, k in key.items()}
+
+
+def module_files(root: Path, path: str, service: str | None = None, d: str | None = None) -> tuple:
+    """(service id, service dir, service files, file -> module, the module's files) for a module path.
+    A path that isn't a module of the split takes every code file under it."""
+    sid, sdir = service_dir(root, service, d, path)
+    files = code_files(root, sdir)
+    mod_of = partition(files, sdir)
+    mine = [f for f in files if mod_of[f] == path]
+    if not mine:
+        mine = [f for f in files if path == "." or f.startswith(path + "/")]
+        own = set(mine)
+        mod_of = {f: (path if f in own else m) for f, m in mod_of.items()}
+    return sid, sdir, files, mod_of, mine
 
 
 def label(sdir: str, mid: str) -> str:

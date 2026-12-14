@@ -191,3 +191,26 @@ def resolve_ts(path: str, spec: str, files: set[str], configs: TsConfigs) -> str
     if base is not None:
         return ts_file(posixpath.join(base or ".", spec), files)
     return None
+
+
+NODE_BUILTINS = set("""assert async_hooks buffer child_process cluster console crypto dgram dns events fs http http2 https
+inspector module net os path perf_hooks process punycode querystring readline repl stream string_decoder timers tls tty
+url util v8 vm worker_threads zlib""".split())
+
+
+def package_of(path: str, imp: dict, lang: str, configs: TsConfigs) -> str | None:
+    """The third-party package an import that didn't resolve inside the service names, or None
+    (relative, standard library, Node built-in, or a tsconfig alias that points nowhere)."""
+    import sys
+    if lang == "py":
+        top = imp["module"].split(".")[0]
+        return None if imp["level"] or not top or top in sys.stdlib_module_names else top
+    spec = imp["spec"]
+    if not spec or spec.startswith((".", "/", "node:")) or "://" in spec:
+        return None
+    _, paths = configs.for_dir(posixpath.dirname(path))
+    if any(spec.startswith(pre) and (wild or spec == pre) for pre, _s, wild, _t in paths if pre):
+        return None
+    parts = spec.split("/")
+    name = "/".join(parts[:2]) if spec.startswith("@") and len(parts) > 1 else parts[0]
+    return None if name in NODE_BUILTINS or name.split("/")[0] in NODE_BUILTINS else name

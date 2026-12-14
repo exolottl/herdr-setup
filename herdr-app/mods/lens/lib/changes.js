@@ -60,9 +60,10 @@ export class ChangesMethods {
     const byGroup = {};
     for (const n of d.nodes) (byGroup[n.group ?? n.service] ??= []).push(n);
     Object.keys(byGroup).sort().forEach((g, i) => {
-      lines.push(`subgraph "cluster_${i}" { label=${q(g)}; labeljust=l; fontsize=12; fontcolor="${color(t.muted)}"; color="${color(t.border)}"; style=rounded; margin=16;`);
+      const label = d.path && g.startsWith(`${d.path}/`) ? g.slice(d.path.length + 1) : g;
+      lines.push(`subgraph "cluster_${i}" { label=${q(label)}; labeljust=l; fontsize=12; fontcolor="${color(t.muted)}"; color="${color(t.border)}"; style=rounded; margin=16;`);
       for (const n of byGroup[g]) {
-        const big = n.role === "changed" || n.kind === "class";
+        const big = n.role === "changed" || n.kind === "class" || n.kind === "rest";
         const w = Math.max(big ? 1.7 : 1.35, n.qual.length * (big ? 0.088 : 0.078) + 0.45);
         lines.push(`${q(n.id)} [width=${w.toFixed(2)}, height=${big ? 0.56 : 0.44}];`);
       }
@@ -111,12 +112,19 @@ export class ChangesMethods {
       if (!p) return null;
       const on = sel === n.id, changed = n.role === "changed", big = changed || n.kind === "class";
       const c = n.status ? this.statusColor(t, n.status) : t.accent;
+      if (n.kind === "rest") return v_flex().id(`d-${n.id}`).absolute().left((p.x - p.w / 2) * s).top((p.y - p.h / 2) * s).w(p.w * s).h(p.h * s)
+        .rounded(6).border_1().border_dashed().justify_center().px(6).cursor_pointer().border_color(on ? t.accent : t.muted).bg(on ? t.accent + "26" : t.background)
+        .hover((st) => st.border_color(t.accent))
+        .on_click((e, cx) => (e.click_count === 2 ? this.setFocus(null, cx) : onSelect(n.id, cx)))
+        .child(div().truncate().text_size(ts).text_color(t.muted).child(n.qual))
+        .child(div().truncate().text_size(ts - 2.5).text_color(t.dim).child(`${n.rest} hidden`));
       const sub = changed ? `${n.status} · ${n.file.split("/").pop()}:${n.line}` : n.kind === "class" ? `class · ${n.file.split("/").pop()}:${n.line}` : null;
       return v_flex().id(`d-${n.id}`).absolute().left((p.x - p.w / 2) * s).top((p.y - p.h / 2) * s).w(p.w * s).h(p.h * s)
         .rounded(6).border_1().justify_center().px(6).cursor_pointer()
         .border_color(on ? t.accent : changed ? c : nbr?.has(n.id) ? t.muted : t.border)
         .bg(on ? t.accent + "26" : changed ? c + "1f" : t.background)
         .when(n.status === "deleted", (e) => e.border_dashed())
+        .when(this.focusOf()?.id === n.id, (e) => e.border_2().border_color(t.accent))
         .when(!!nbr && !on && !nbr.has(n.id), (e) => e.opacity(0.45))
         .hover((st) => st.border_color(t.accent))
         .on_click((e, cx) => { if (e.click_count === 2) { if (n.status !== "deleted") this.openFile({ file: n.file, line: n.line }, "nvim"); } else onSelect(n.id, cx); })

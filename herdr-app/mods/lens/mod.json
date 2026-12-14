@@ -24,6 +24,16 @@
       "words": "lens drill up back parent level breadcrumb"
     },
     {
+      "title": "Lens: focus on the selected box (or leave focus)",
+      "command": "lens.focus",
+      "words": "lens focus isolate neighbours hops collapse rest of system module"
+    },
+    {
+      "title": "Lens: focus hops 1, 2, 3",
+      "command": "lens.hops",
+      "words": "lens focus hops neighbours distance more less"
+    },
+    {
       "title": "Lens: show the architecture map",
       "command": "lens.map",
       "words": "lens map architecture"

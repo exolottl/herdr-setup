@@ -7,6 +7,8 @@
                                     writes <git-dir>/lens/modules/<S>.json (D when there is no map)
   lens module --path DIR            one module's classes and functions, the calls between them and out of it;
                                     writes <git-dir>/lens/modules/<slug of DIR>.module.json
+  lens card --path DIR [--fast]     a module's card: API and routes, imports, env var names, CODEOWNERS, tests,
+                                    90-day churn (--fast skips churn); writes modules/<slug of DIR>.card.json
   lens note <target> <text...>      pin a note to a node id, or to an edge "from->to" (agents answer with this)
   lens notes [--repo DIR]           print the notes as JSON
 
@@ -24,7 +26,7 @@ from pathlib import Path
 
 from .arch import build
 from .diff import build_diff
-from .modules import build_module, build_modules, out_dir, slug, write
+from .modules import build_card, build_module, build_modules, out_dir, slug, write
 from .notes import add_note, read_notes
 from .repo import lens_dir, repo_root
 
@@ -74,7 +76,7 @@ def main(argv: list[str]) -> None:
             k[n["status"]] = k.get(n["status"], 0) + 1
         print(f"lens: {len(d['files'])} files, {len(ch)} changed functions ({', '.join(f'{v} {s_}' for s_, v in k.items()) or 'none'}), "
               f"{len(d['nodes']) - len(ch)} callers/callees, services {', '.join(d['services']) or '-'} -> {ld / 'diff.json'}")
-    elif cmd in ("modules", "module"):
+    elif cmd in ("modules", "module", "card"):
         service, d, path = arg(rest, "--service"), arg(rest, "--dir"), arg(rest, "--path")
         try:
             if cmd == "modules":
@@ -84,6 +86,18 @@ def main(argv: list[str]) -> None:
                 f = out_dir(root) / f"{slug(m['service'])}.json"
                 write(f, m, ("edges",))
                 print(f"lens: service {m['service']} ({m['dir']}): {len(m['modules'])} modules, {len(m['edges'])} import edges -> {f}")
+            elif cmd == "card":
+                fast = "--fast" in rest
+                if path is None:
+                    sys.exit("usage: lens card --path DIR [--fast] [--service S | --dir D]")
+                c = build_card(root, path, service, d, fast)
+                f = out_dir(root) / f"{slug(c['path'])}.card.json"
+                write(f, c, ("api", "env", "tests"))
+                ch = c["churn"]
+                tail = f", {ch['commits']} commits in {ch['days']}d" if ch else ""
+                print(f"lens: card {c['path']}: {len(c['api'])} API, {len(c['imports']['internal'])} modules and "
+                      f"{len(c['imports']['packages'])} packages imported, {len(c['env'])} env, {len(c['owners'])} owner rules, "
+                      f"{len(c['tests'])} tests{tail} -> {f}")
             else:
                 if path is None:
                     sys.exit("usage: lens module --path DIR [--service S | --dir D]")
@@ -103,7 +117,7 @@ def main(argv: list[str]) -> None:
     elif cmd == "notes":
         print(read_notes(ld))
     else:
-        sys.exit(f"lens: unknown command {cmd!r} (map, diff, modules, module, note, notes)")
+        sys.exit(f"lens: unknown command {cmd!r} (map, diff, modules, module, card, note, notes)")
 
 
 def run() -> None:

@@ -11,7 +11,7 @@
 
 
 import { View, div, image } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { spaces, panes, focused, agents, exec, hc, run, readTextFile, theme, settings, window, props, closeOverlay, checking, pickFolder, appHome, nextCommand, home } from "herdr";
 import { LENS, DOT, fail, firstLine, still, hash, KIND_NAME, edgeId, location } from "./lib/util.js";
 import { MapMethods } from "./lib/map.js";
@@ -19,6 +19,7 @@ import { ChangesMethods } from "./lib/changes.js";
 import { AskMethods } from "./lib/ask.js";
 import { UiMethods } from "./lib/ui.js";
 import { DrillMethods } from "./lib/drill.js";
+import { FocusMethods } from "./lib/focus.js";
 
 export default class Lens extends View {
   init(_props, cx) {
@@ -27,7 +28,8 @@ export default class Lens extends View {
     this.sel = null;               // { type: "node" | "edge", id }
     this.agent = null; this.note = ""; this.error = null; this.busy = ""; this.typing = false; this.canvasW = 900; this.zoom = 1;
     this.view = localStorage.getItem("lens.view") === "changes" ? "changes" : "map";
-    this.levels = []; this.scrolls = {};   // drill-down below the Map (lib/drill.js)
+    this.levels = []; this.scrolls = { map: ScrollHandle.new() };
+    this.mapFocus = null; this.archView = null; this.focusHops = 1;   // focus mode (lib/focus.js)   // drill-down below the Map (lib/drill.js)
     this.diff = null; this.dlayout = null; this.dsel = null; this.diffBusy = false; this.diffError = null; this.tick = 0;
     this.ask = InputState.new({ placeholder: "Ask about the selection, or the whole system…  Enter sends to the agent" });
     this.ask.on("submit", (_e, cx) => this.sendAsk(cx));
@@ -54,6 +56,9 @@ export default class Lens extends View {
     else if (c === "next" || c === "prev") this.step(c === "next" ? 1 : -1, cx);
     else if (c === "drill") this.drill(cx);
     else if (c === "up") this.up(cx);
+    else if (c === "focus") this.toggleFocus(cx);
+    else if (c === "hops") this.setHops(((this.focusOf()?.hops ?? this.focusHops) % 3) + 1, cx);
+    else if (/^hops-[123]$/.test(c)) this.setHops(Number(c.at(-1)), cx);
     else if (c === "clear") { if (this.dsel) this.selectDiff(this.dsel, cx); if (this.level()?.sel) this.selectLevel(null, cx); else if (this.sel) this.select(null, cx); }
   }
 
@@ -66,7 +71,7 @@ export default class Lens extends View {
       const i = ids.indexOf(this.dsel), next = ids[(i < 0 ? (by > 0 ? 0 : ids.length - 1) : (i + by + ids.length) % ids.length)];
       this.dsel = null; this.selectDiff(next, cx);
     } else {
-      const ids = (this.arch?.nodes ?? []).map((n) => n.id);
+      const ids = ((this.archView ?? this.arch)?.nodes ?? []).map((n) => n.id);
       if (!ids.length) return;
       const cur = this.sel?.type === "node" ? ids.indexOf(this.sel.id) : -1;
       const next = ids[(cur < 0 ? (by > 0 ? 0 : ids.length - 1) : (cur + by + ids.length) % ids.length)];
@@ -135,9 +140,12 @@ export default class Lens extends View {
         if (!this.typing && e.key === "-") { this.zoomBy(1 / 1.25, cx); return; }
         if (!this.typing && e.key === "0") { this.zoom = 1; cx.notify(); return; }
         if (!this.typing && (e.key === "j" || e.key === "k")) { this.step(e.key === "j" ? 1 : -1, cx); return; }
+        if (!this.typing && e.key === "f") { this.toggleFocus(cx); return; }
+        if (!this.typing && this.focusOf() && ["1", "2", "3"].includes(e.key)) { this.setHops(Number(e.key), cx); return; }
         if (e.key !== "escape") return;
         cx.stop_propagation();
         if (this.typing) { this.ask.blur(); this.typing = false; cx.notify(); }
+        else if (this.focusOf()) this.setFocus(null, cx);
         else if (this.view === "changes" && this.dsel) this.selectDiff(this.dsel, cx);
         else if (lv?.sel) this.selectLevel(null, cx);
         else if (lv) this.up(cx);
@@ -155,4 +163,4 @@ export default class Lens extends View {
 function mixin(target, ...sources) {
   for (const s of sources) for (const k of Object.getOwnPropertyNames(s.prototype)) if (k !== "constructor") target.prototype[k] = s.prototype[k];
 }
-mixin(Lens, MapMethods, ChangesMethods, AskMethods, UiMethods, DrillMethods);
+mixin(Lens, MapMethods, ChangesMethods, AskMethods, UiMethods, DrillMethods, FocusMethods);

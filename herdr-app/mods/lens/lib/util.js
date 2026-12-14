@@ -9,7 +9,7 @@ export const fail = (e) => ({ code: 1, stdout: "", stderr: String(e) });
 export const firstLine = (r) => (r.stderr || r.stdout || "").trim().split("\n").filter(Boolean).pop() || `exit ${r.code}`;
 export const still = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
 export const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-export const KIND_NAME = { app: "service", lib: "library", store: "database", cache: "cache", queue: "queue", storage: "object storage", external: "external API" };
+export const KIND_NAME = { app: "service", lib: "library", store: "database", cache: "cache", queue: "queue", storage: "object storage", external: "external API", rest: "rest of system" };
 export const edgeId = (e) => `${e.from}->${e.to}`;
 // File names under <lens_dir>/modules/, the same rule as the CLI: "." is "_root", "/" becomes "--".
 export const slug = (dir) => (dir === "." ? "_root" : dir.replaceAll("/", "--"));

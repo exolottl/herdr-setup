@@ -8,7 +8,7 @@ from pathlib import Path
 from ..parse.functions import CODE_EXT, STOP, functions
 from ..parse.search import find_files_with_words
 from ..repo import git
-from .layout import _clean, code_files, partition, read_source, service_dir
+from .layout import _clean, module_files, read_source
 
 MAX_NODES, MAX_DEFS = 2000, 3
 
@@ -19,17 +19,12 @@ def _wanted(name: str) -> bool:
 
 def build_module(root: Path, path: str, service: str | None = None, d: str | None = None) -> dict:
     path = _clean(path)
-    sid, sdir = service_dir(root, service, d, path)
-    files = code_files(root, sdir)
-    mod_of = partition(files, sdir)
-    mine = [f for f in files if mod_of[f] == path]
-    if not mine:  # not a module of the split (an arbitrary folder): everything under it
-        mine = [f for f in files if path == "." or f.startswith(path + "/")]
-        own = set(mine)
-        mod_of = {f: (path if f in own else m) for f, m in mod_of.items()}
+    sid, _, files, mod_of, mine = module_files(root, path, service, d)
     nodes: list[dict] = []
     fns: list[tuple[dict, dict]] = []
     for f in mine:
+        if len(nodes) > MAX_NODES:  # past the cap the rest is dropped anyway: don't spend time parsing it
+            break
         src, tree = read_source(root, f)
         if tree is None:
             continue
