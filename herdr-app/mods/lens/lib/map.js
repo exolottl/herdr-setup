@@ -58,8 +58,9 @@ export class MapMethods {
   // Graphviz places the boxes (json0) and draws the edges (svg); boxes are drawn natively over the svg.
   async relayout() {
     // The Map as shown: its focused graph when focused (lib/focus.js), else all of it.
-    const a = (this.archView = this.mapView()), t = theme();
+    const a = this.mapView(), t = theme();
     if (!a) return;
+    const gen = (this.mapGen = (this.mapGen ?? 0) + 1);
     const sel = this.sel, touches = (e) => sel && (sel.type === "edge" ? edgeId(e) === sel.id : e.from === sel.id || e.to === sel.id);
     const color = (c) => (c ?? "#888888").slice(0, 7);
     const lines = [
@@ -92,26 +93,11 @@ export class MapMethods {
       lines.push(`"${e.from}" -> "${e.to}" [${attrs.join(", ")}];`);
     }
     lines.push("}");
-    const dot = lines.join("\n");
-    const r = await exec("/bin/sh", ["-c", `printf '%s' "$1" | ${DOT} -Tjson0 && printf '\\n@@SVG@@\\n' && printf '%s' "$1" | ${DOT} -Tsvg`, "sh", dot]).catch(fail);
-    if (r.code !== 0) throw new Error(`dot: ${firstLine(r)}`);
-    const [json, svg] = r.stdout.split("\n@@SVG@@\n");
-    const g = JSON.parse(json), [, , W, H] = g.bb.split(",").map(Number);
-    const nodes = {};
-    for (const o of g.objects ?? []) {
-      if (!o.pos || o.nodes) continue;
-      const [x, y] = o.pos.split(",").map(Number);
-      nodes[o.name] = { x, y: H - y, w: Number(o.width) * 72, h: Number(o.height) * 72 };
-    }
-    const names = (g.objects ?? []).map((o) => o.name);
-    const labels = (g.edges ?? []).filter((e) => e.lp).map((e) => {
-      const [x, y] = e.lp.split(",").map(Number);
-      return { id: `${names.at(e.tail)}->${names.at(e.head)}`, x, y: H - y };
-    }).filter((l) => !hidden.has(l.id));
-    const rel = `data/lens/map-${hash(svg)}.svg`, abs = `${appHome()}/${rel}`;
-    const w = await exec("/bin/sh", ["-c", 'mkdir -p "$(dirname "$1")" && [ -f "$1" ] || printf "%s" "$2" > "$1"', "sh", abs, svg]).catch(fail);
-    if (w.code !== 0) throw new Error(`writing the map: ${firstLine(w)}`);
-    this.layout = { W, H, nodes, labels, svg: rel };
+    const L = await this.dotLayout(lines.join("\n"), "map");
+    // Layouts overlap (select, focus, poll): only the newest may land, so the boxes match the edges drawn.
+    if (gen !== this.mapGen) return;
+    this.archView = a;
+    this.layout = { ...L, labels: L.labels.filter((l) => !hidden.has(l.id)) };
   }
 
   select(sel, cx) {

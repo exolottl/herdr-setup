@@ -43,7 +43,9 @@ export class ChangesMethods {
   }
 
   async relayoutDiff() {
-    if (this.diff) this.dlayout = await this.layoutFunctions(this.diff, this.dsel, "diff");
+    if (!this.diff) return;
+    const gen = (this.diffGen = (this.diffGen ?? 0) + 1), L = await this.layoutFunctions(this.diff, this.dsel, "diff");
+    if (gen === this.diffGen) this.dlayout = L;
   }
 
   // The function graph as Graphviz lays it out: one cluster per group (a service in Changes, a file in a module),
@@ -58,7 +60,9 @@ export class ChangesMethods {
       `edge [color="${color(t.muted)}", arrowsize=0.6, penwidth=1.1];`,
     ];
     const byGroup = {};
-    for (const n of d.nodes) (byGroup[n.group ?? n.service] ??= []).push(n);
+    for (const n of d.nodes) if (n.kind !== "rest") (byGroup[n.group ?? n.service] ??= []).push(n);
+    // Focus mode's rest box stands outside every file cluster.
+    for (const n of d.nodes) if (n.kind === "rest") lines.push(`${q(n.id)} [width=${Math.max(1.7, n.qual.length * 0.088 + 0.45).toFixed(2)}, height=0.56];`);
     Object.keys(byGroup).sort().forEach((g, i) => {
       const label = d.path && g.startsWith(`${d.path}/`) ? g.slice(d.path.length + 1) : g;
       lines.push(`subgraph "cluster_${i}" { label=${q(label)}; labeljust=l; fontsize=12; fontcolor="${color(t.muted)}"; color="${color(t.border)}"; style=rounded; margin=16;`);
@@ -74,6 +78,7 @@ export class ChangesMethods {
       const hot = sel && (e.from === sel || e.to === sel);
       const broken = status[e.to] === "deleted";
       const attrs = [];
+      if (e.count > 1) attrs.push(`label=" ${e.count} "`, "fontsize=10", `fontcolor="${color(hot ? t.accent : t.dim)}"`, `fontname="Helvetica"`);
       if (hot) attrs.push(`color="${color(t.accent)}"`, "penwidth=2");
       else if (broken) attrs.push(`color="${color(t.ansi1)}"`, "style=dashed");
       lines.push(`${q(e.from)} -> ${q(e.to)}${attrs.length ? ` [${attrs.join(", ")}]` : ""};`);

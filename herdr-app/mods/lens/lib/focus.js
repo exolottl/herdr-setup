@@ -79,7 +79,7 @@ export class FocusMethods {
     if (this.note.startsWith("Select a box")) this.note = "";
     this.saveFocus();
     cx.spawn(async (cx) => {
-      try { if (lv) lv.layout = await this.layoutLevel(lv); else await this.relayout(); }
+      try { if (lv) await this.layoutLevel(lv); else await this.relayout(); }
       catch (e) { if (lv) lv.error = String(e.message ?? e); else this.error = String(e.message ?? e); }
       cx.notify();
     });
@@ -111,7 +111,7 @@ export class FocusMethods {
     }
     if (!d.nodes.some((n) => n.id === f.id)) { lv.focus = null; return d; }
     const g = collapse(d.nodes, d.edges, f.id, f.hops,
-      (hidden) => ({ id: REST, name: "rest", qual: "rest of module", kind: "rest", file: d.path, line: 1, end: 1, group: "(rest)", rest: hidden.length }),
+      (hidden) => ({ id: REST, name: "rest", qual: "rest of module", kind: "rest", file: d.path, line: 1, end: 1, rest: hidden.length }),
       (from, to, list) => ({ from, to, kind: "call", count: list.length }));
     return { ...d, nodes: g.nodes, edges: g.edges };
   }

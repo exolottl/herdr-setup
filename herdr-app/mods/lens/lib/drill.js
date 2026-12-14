@@ -84,7 +84,7 @@ export class DrillMethods {
         if (root !== this.root || !this.levels.includes(lv)) return;
         lv.data = data;
         if (lv.sel && !this.levelHas(lv, lv.sel)) lv.sel = null;
-        lv.layout = await this.layoutLevel(lv);
+        await this.layoutLevel(lv);
       } catch (e) { lv.error = String(e.message ?? e); }
       finally { lv.busy = ""; cx.notify(); }
     });
@@ -107,9 +107,11 @@ export class DrillMethods {
   }
 
   // Lays out the level as shown: its focused graph when focused (lib/focus.js), else all of it.
+  // Sets lv.view and lv.layout together; of overlapping layouts only the newest lands.
   async layoutLevel(lv) {
-    const v = (lv.view = this.levelView(lv));
-    return lv.kind === "module" ? this.layoutFunctions(v, lv.sel, "module") : this.layoutModules(v, lv.sel);
+    const v = this.levelView(lv), gen = (lv.gen = (lv.gen ?? 0) + 1);
+    const L = await (lv.kind === "module" ? this.layoutFunctions(v, lv.sel, "module") : this.layoutModules(v, lv.sel));
+    if (gen === lv.gen) { lv.view = v; lv.layout = L; }
   }
 
   async layoutModules(d, sel) {
@@ -143,7 +145,7 @@ export class DrillMethods {
     if (!lv) return;
     const same = sel && lv.sel && (lv.kind === "module" ? sel === lv.sel : sel.type === lv.sel.type && sel.id === lv.sel.id);
     lv.sel = same ? null : sel;
-    cx.spawn(async (cx) => { try { lv.layout = await this.layoutLevel(lv); } catch (e) { lv.error = String(e.message ?? e); } cx.notify(); });
+    cx.spawn(async (cx) => { try { await this.layoutLevel(lv); } catch (e) { lv.error = String(e.message ?? e); } cx.notify(); });
     cx.notify();
   }
 
@@ -167,7 +169,7 @@ export class DrillMethods {
       return n ? { id: n.id, text: `the ${n.kind} ${n.qual} at ${n.file}:${n.line} in module ${d.path}`, evidence: [{ file: n.file, line: n.line }] }
         : { id: d.path, text: `the module ${d.path} (its classes and functions)`, evidence: [] };
     }
-    if (!lv.sel) return { id: lv.arg, text: `the service ${lv.label} (${d.dir}/) and its modules`, evidence: [] };
+    if (!lv.sel) return { id: lv.arg, text: `the service ${lv.label} (${d.dir === "." ? "the repo root" : `${d.dir}/`}) and its modules`, evidence: [] };
     if (lv.sel.type === "node") {
       const m = d.modules.find((x) => x.id === lv.sel.id);
       return m ? { id: m.id, text: `the module ${m.dir} of service ${lv.label}`, evidence: [] } : null;
@@ -241,12 +243,13 @@ export class DrillMethods {
     if (lv.kind === "module") return this.moduleBody(t, lv, d, row, warn);
     const label = (id) => d.modules.find((m) => m.id === id)?.label ?? id;
     if (!lv.sel) {
+      const all = lv.data;   // the overview counts the whole service, not just what focus shows
       return v_flex()
         .child(div().text_size(14).font_semibold().child(lv.label))
-        .child(div().text_size(11.5).text_color(t.dim).child(`${d.dir}/ · ${d.modules.length} modules · ${d.edges.length} import links · built at ${d.commit}`))
+        .child(div().text_size(11.5).text_color(t.dim).child(`${all.dir === "." ? "repo root" : `${all.dir}/`} · ${all.modules.length} modules · ${all.edges.length} import links · built at ${all.commit}`))
         .when(!!d.truncated, warn)
         .child(this.section(t, "MODULES (by size)"))
-        .children(d.modules.slice().sort((a, b) => b.loc - a.loc).map((m) => row(`mm-${m.id}`, m.label, `${m.loc} loc · ${m.functions} fn`, (cx) => this.selectLevel({ type: "node", id: m.id }, cx))))
+        .children(all.modules.slice().sort((a, b) => b.loc - a.loc).map((m) => row(`mm-${m.id}`, m.label, `${m.loc} loc · ${m.functions} fn`, (cx) => (d.modules.some((x) => x.id === m.id) ? this.selectLevel({ type: "node", id: m.id }, cx) : this.focusOn(m.id, cx)))))
         .child(div().pt(10).text_size(11.5).text_color(t.dim).child("Click a module or an import count; double-click a module to open it."));
     }
     if (lv.sel.type === "node") {
@@ -282,6 +285,7 @@ export class DrillMethods {
     const n = lv.sel && byId[lv.sel];
     if (n?.kind === "rest") return this.restBody(t, `${plural(n.rest, "function")} of ${d.path} folded away by focus.`);
     if (!n) {
+      d = lv.data;   // the overview counts the whole module, not just what focus shows
       const files = {}; for (const x of d.nodes) files[x.file] = (files[x.file] ?? 0) + 1;
       return v_flex()
         .child(div().text_size(14).font_semibold().child(d.path))
