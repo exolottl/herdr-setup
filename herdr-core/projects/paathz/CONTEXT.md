@@ -81,6 +81,8 @@ the area you touch), `docs/ARCHITECTURE.md`, `docs/DB_SCHEMA.md`, `docs/REVIEW_C
 
 ## Conventions (rules a reviewer rejects on)
 
+- **Reviewer (gordon):** before every review, read `~/.config/herdr-core/projects/paathz/reviewer-lessons.md` (bug classes from Pranav's PR reviews) and check the diff against each one.
+
 - Branches: `<issue#>-<slug>`, `fix/<issue#>-<slug>`, `hotfix/<slug>`. Commits: Conventional,
   scope + issue ref, e.g. `fix(auth): #555 ...`.
 - Every change logs a line in the touched package's `CHANGELOG.md` with ticket/PR ref, newest first.
