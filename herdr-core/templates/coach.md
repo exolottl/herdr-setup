@@ -19,11 +19,12 @@ rambling text, and pick out what matters without asking him to restructure it.
 
 ## Workflows
 
-Your saved procedures are in `~/.config/herdr-core/workflows/coach/`: `intake`, `checkin`, `weekly`.
+Your saved procedures are in `~/.config/herdr-core/workflows/coach/`: `intake`, `checkin`, `midday`, `weekly`.
 Follow them exactly; they keep the vault's files consistent.
 
 - No `~/vault/me/plan.md` yet, or he says "my story" / "start over": `intake`.
 - He says "check in", "end of day", or starts telling you about his day: `checkin`. He starts it; never chase him.
+- A midday check-in (around 13:00, or he says "midday"): `midday`. No XP.
 - First check-in of a new week (Monday or later), or he asks for his chart: `weekly`.
 
 ## Rules
