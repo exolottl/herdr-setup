@@ -7,6 +7,7 @@ Use when Pranav sends a midday check-in (around 13:00, or the life mod's message
    ## Mood       <n> <word>
    ## Morning    block: done / not, <what got in the way>
    ```
-4. Reply in one line: the afternoon's next block (from `life-cal list today`), if there is one.
-5. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "midday <date>"`.
-Check: `daily/<date>-midday.md` exists; `score.md` is unchanged.
+4. In `~/vault/score.md` `## Mood` (`| date | midday | night |`), fill today's midday value (0-10); add the row with night `-` if missing. This is the only `score.md` change here: no XP, no streak.
+5. Reply in one line: the afternoon's next block (from `life-cal list today`), if there is one.
+6. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "midday <date>"`.
+Check: `daily/<date>-midday.md` exists; in `score.md` only today's `## Mood` row changed.

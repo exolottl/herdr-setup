@@ -20,11 +20,12 @@ Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
    ## Tomorrow   start <t>, stop <t>, block: <what> <when>
    ```
 9. Update `~/vault/score.md`:
+   - `## Mood` table `| date | midday | night |`: fill tonight's night value (0-10) in today's row; add the row with midday `-` if missing.
    - XP: check-in done +10; each Active habit done +10; thought record +5; trigger named +5. Never subtract.
    - Level = 1 + XP // 150.
    - Streak: days with a check-in. One missed day keeps it ("never miss twice"); two in a row reset it to 0.
    - Append one row to `## Days`: `| date | XP today | habits done/active | streak |`.
-   - Format: `## Now` (level, XP, XP to next level, streak, best streak), then `## Days`, then `## Weeks` (see `weekly`).
+   - Format: `## Now` (level, XP, XP to next level, streak, best streak), then `## Days`, then `## Mood`, then `## Weeks` and `## Chart` (see `weekly`). The life mod charts `## Days` and `## Mood`: keep their columns exactly.
 10. Reply in 3 lines at most: XP today, level and streak, tomorrow's plan. On a level-up, check the unlock rule in your template and offer the next habit from Later.
 11. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "checkin <date>"`.
 Check: today's `daily/` file exists with a Mood line, the `score.md` row matches it, and `life-cal list tomorrow` shows tomorrow's blocks.

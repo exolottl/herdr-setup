@@ -33,6 +33,37 @@ function parseNow(s) {
   return { level: n(/Level:\s*(\d+)/), xp: n(/XP:\s*(\d+)/), toNext: n(/\((\d+)\s+to level/), streak: n(/Streak:\s*(\d+)/), best: n(/best\s+(\d+)/) };
 }
 
+// Rows of a markdown table (header and --- rows dropped), as arrays of trimmed cells.
+function table(s) {
+  return s.split("\n").filter((l) => l.trim().startsWith("|")).map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()))
+    .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r[0]));
+}
+const num = (c) => (/^\d+(\.\d+)?$/.test(c ?? "") ? Number(c) : null);
+
+// "## Days": | date | XP today | habits done/active | streak |  ("baseline" means no habit data)
+function parseDays(s) {
+  const out = {};
+  for (const [date, xp, habits, streak] of table(s)) {
+    const m = (habits ?? "").match(/^(\d+)\s*\/\s*(\d+)/);
+    out[date] = { xp: num(xp), done: m ? Number(m[1]) : null, active: m ? Number(m[2]) : null, streak: num(streak) };
+  }
+  return out;
+}
+
+// "## Mood": | date | midday | night |, each 0-10 or "-"
+function parseMood(s) {
+  const out = {};
+  for (const [date, midday, night] of table(s)) out[date] = { midday: num(midday), night: num(night) };
+  return out;
+}
+
+// The last n local dates, oldest first, ending today.
+function lastDays(n, now) {
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) { const d = new Date(now); d.setDate(d.getDate() - i); out.push(ymd(d)); }
+  return out;
+}
+
 // Start time for today: the latest "<date>: HH:MM" (or "<date> onward: HH:MM") on or before today.
 function parsePacts(s, today) {
   const stop = s.match(/stops?\s+(\d{1,2}:\d{2})/i)?.[1] ?? null;
@@ -46,9 +77,9 @@ export default class Life extends View {
   init(_p, cx) {
     this.popup = Boolean(props()?.overlay);
     this.now = new Date(); this.game = null; this.pacts = null; this.checkedIn = false; this.note = ""; this.typing = false;
-    this.cal = { state: "loading", blocks: [] }; this.cals = null;  // blocks live in memory only
+    this.cal = { state: "loading", blocks: [] }; this.days = {}; this.mood = {}; this.cals = null;  // blocks live in memory only
     if (this.popup) {
-      this.box = TextareaState.new({ placeholder: "Tell leslie about your day, or what to plan…" });
+      this.box = TextareaState.new({ placeholder: "Tell leslie about your day…" });
       this.box.set_auto_grow(4, 14);
       this.box.on("focus", (_e, cx) => { this.typing = true; cx.notify(); });
       this.box.on("blur", (_e, cx) => { this.typing = false; cx.notify(); });
@@ -71,6 +102,8 @@ export default class Life extends View {
         exec("test", ["-f", `${VAULT}/daily/${today}.md`]).catch(() => ({ code: 1 })),
       ]);
       this.game = score ? parseNow(section(score, "Now")) : null;
+      this.days = score ? parseDays(section(score, "Days")) : {};
+      this.mood = score ? parseMood(section(score, "Mood")) : {};
       this.pacts = plan ? parsePacts(section(plan, "Pacts"), today) : null;
       this.checkedIn = daily.code === 0;
       cx.notify();
@@ -93,6 +126,8 @@ export default class Life extends View {
     cx.spawn(async (cx) => {
       const a = await exec(CAL, ["auth"]).catch(() => ({ code: 1, stdout: "" }));
       if (!/granted/.test(a.stdout)) { this.note = "Calendar access is off: allow Herdr in System Settings > Privacy & Security > Calendars."; cx.notify(); return; }
+      const st = await exec(CAL, ["status"]).catch(() => ({ code: 1, stdout: "{}" }));
+      if (/"found":true/.test(st.stdout)) { this.note = "Calendar connected."; this.loadCal(cx); cx.notify(); return; }
       const r = await exec(CAL, ["calendars"]).catch(() => ({ code: 1 }));
       this.cals = r.code === 0 ? JSON.parse(r.stdout).filter((c) => c.writable) : [];
       const google = this.cals.some((c) => /google|gmail/i.test(c.account));
@@ -169,10 +204,10 @@ export default class Life extends View {
 
   openPopup() { openOverlay({ mod: "life", kind: "window", key: "life", width: 440 }); }
 
-  send(kind, cx) {
+  send(cx) {
     const text = this.box.value().trim();
     if (!text) { this.note = "Type something first."; cx.notify(); return; }
-    const msg = `${PREFIX} ${kind === "checkin" ? "check in" : "plan"}:\n${text}`;
+    const msg = `${PREFIX} check in:\n${text}`;
     this.note = "Sending…"; cx.notify();
     cx.spawn(async (cx) => {
       const r = await hc(["send", AGENT, msg]).catch((e) => ({ code: 1, stderr: String(e) }));
@@ -211,6 +246,63 @@ export default class Life extends View {
       .on_click(() => this.openPopup()).child("Check in with leslie →");
   }
 
+  // ---- charts (plain divs: nothing is written to disk) ----
+
+  moodColor(t, v) { return v == null ? t.dim : v < 4 ? t.blocked : v < 7 ? t.accent : (t.done ?? t.working); }
+
+  dayMood(d) { const m = this.mood[d]; if (!m) return null; const v = [m.midday, m.night].filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b) / v.length : null; }
+
+  sparkline(t) {
+    const ds = lastDays(14, this.now), vals = ds.map((d) => this.dayMood(d)), last = [...vals].reverse().find((v) => v != null);
+    if (last == null) return null;
+    return h_flex().gap(8).items_center()
+      .child(div().text_color(t.dim).child("Mood"))
+      .child(h_flex().flex_1().h(14).gap(2).items_end()
+        .children(vals.map((v, i) => div().id(`sp-${i}`).flex_1().rounded(1).h(v == null ? 1 : Math.max(2, v / 10 * 14)).bg(this.moodColor(t, v)).when(v == null, (e) => e.opacity(0.4)))))
+      .child(div().text_color(this.moodColor(t, last)).child(`${Math.round(last * 10) / 10}`));
+  }
+
+  moodChart(t) {
+    const ds = lastDays(14, this.now), H = 70;
+    const vals = ds.flatMap((d) => { const m = this.mood[d]; return m ? [m.midday, m.night] : []; }).filter((v) => v != null);
+    const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b) / vals.length * 10) / 10 : null;
+    const bar = (v, id, dim) => div().id(id).w(7).rounded(2).h(v == null ? 2 : Math.max(3, v / 10 * H)).bg(this.moodColor(t, v)).when(dim || v == null, (e) => e.opacity(v == null ? 0.3 : 0.55));
+    return v_flex().gap(6)
+      .child(h_flex().justify_between().items_end()
+        .child(div().text_size(10.5).text_color(t.dim).child("MOOD · 14 DAYS"))
+        .child(div().text_size(10.5).text_color(t.muted).child(avg == null ? "no data yet" : `avg ${avg} · ▮ night ▯ midday`)))
+      .child(h_flex().h(H).items_end().justify_between().border_b(1).border_color(t.border)
+        .children(ds.map((d, i) => { const m = this.mood[d] ?? {}; return h_flex().id(`md-${i}`).gap(1).items_end().child(bar(m.midday, `mm-${i}`, true)).child(bar(m.night, `mn-${i}`, false)); })))
+      .child(h_flex().justify_between().text_size(9.5).text_color(t.dim)
+        .child(div().child(ds[0].slice(5))).child(div().child(ds[7].slice(5))).child(div().child("today")));
+  }
+
+  // Last 4 weeks, Monday first; a cell's strength is the share of Active habits done that day.
+  heatmap(t) {
+    const today = ymd(this.now), back = (this.now.getDay() + 6) % 7, ds = lastDays(21 + back + 1, this.now);
+    while (ds.length % 7) ds.push(null);
+    const weeks = []; for (let i = 0; i < ds.length; i += 7) weeks.push(ds.slice(i, i + 7));
+    const done = Object.keys(this.days).filter((d) => ds.includes(d)).length;
+    const cell = (d, id) => {
+      const r = d && this.days[d], future = !d || d > today;
+      const strength = !r ? 0 : r.active ? 0.35 + 0.65 * (r.done / r.active) : 0.5;
+      return div().id(id).size(20).rounded(4)
+        .when(!r, (e) => e.bg(future ? t.background : t.raised))
+        .when(!!r, (e) => e.bg(t.accent).opacity(strength))
+        .when(d === today, (e) => e.border_1().border_color(t.foreground));
+    };
+    return v_flex().gap(6)
+      .child(h_flex().justify_between().items_end()
+        .child(div().text_size(10.5).text_color(t.dim).child("CHECK-INS · 4 WEEKS"))
+        .child(div().text_size(10.5).text_color(t.muted).child(`${done} ${done === 1 ? "day" : "days"} · brighter = more habits done`)))
+      .child(h_flex().gap(4).child(v_flex().gap(4).children(["M", "T", "W", "T", "F", "S", "S"].map((l, i) => div().id(`hl-${i}`).h(20).w(10).text_size(9.5).text_color(t.dim).flex().items_center().child(l))))
+        .children(weeks.map((w, wi) => v_flex().id(`hw-${wi}`).gap(4).children(w.map((d, di) => cell(d, `hc-${wi}-${di}`)))))
+        .child(div().flex_1())
+        .child(v_flex().items_end().justify_center().gap(2)
+          .child(div().text_size(26).font_semibold().text_color(t.accent).child(`${this.game?.streak ?? 0}`))
+          .child(div().text_size(10.5).text_color(t.dim).child(`day streak · best ${this.game?.best ?? 0}`))));
+  }
+
   render() { return this.popup ? this.renderPopup() : this.renderBlock(); }
 
   renderBlock() {
@@ -222,15 +314,16 @@ export default class Life extends View {
       .child(this.levelLine(t, false))
       .child(this.workLine(t))
       .when(!!this.blockLine(t), (e) => e.child(this.blockLine(t)))
+      .when(!!this.sparkline(t), (e) => e.child(this.sparkline(t)))
       .when(!!r, (e) => e.child(r));
   }
 
   renderPopup() {
     const t = theme(), g = this.game, r = this.reminder(t);
-    const btn = (id, label, kind, solid) => div().id(id).px(12).py(5).rounded(6).cursor_pointer().text_size(12)
-      .bg(solid ? t.accent : t.raised).text_color(solid ? t.background : t.foreground).hover((s) => s.opacity(0.85))
+    const btn = div().id("life-checkin").px(12).py(5).rounded(6).cursor_pointer().text_size(12)
+      .bg(t.accent).text_color(t.background).hover((s) => s.opacity(0.85))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => this.send(kind, cx)).child(label);
+      .on_click((_e, cx) => this.send(cx)).child("Check in");
     return v_flex().w_full().p(16).gap(12).bg(t.background).text_size(12).text_color(t.foreground)
       .child(h_flex().justify_between().items_center()
         .child(div().text_size(14).font_semibold().child("Life"))
@@ -238,18 +331,17 @@ export default class Life extends View {
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => closeOverlay(props().overlay)).child("×")))
       .child(this.levelLine(t, true))
-      .child(h_flex().justify_between().text_color(t.muted)
-        .child(div().child(`Streak ${g?.streak ?? 0}`)).child(div().text_color(t.dim).child(`best ${g?.best ?? 0}`)))
+      .child(this.heatmap(t))
+      .child(this.moodChart(t))
       .child(this.workLine(t))
       .when(!!r, (e) => e.child(r))
       .child(this.calSection(t))
       .child(div().id("life-box").px(10).py(8).rounded(7).border_1().border_color(this.typing ? t.accent : t.input).bg(t.raised ?? t.background).cursor_text()
         .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.box.focus(); })
-        .on_key_down((e, cx) => { if (e.key === "enter" && e.modifiers.platform) { cx.stop_propagation(); this.send("checkin", cx); } })
+        .on_key_down((e, cx) => { if (e.key === "enter" && e.modifiers.platform) { cx.stop_propagation(); this.send(cx); } })
         .child(Textarea.new(this.box).w_full().text_size(12.5).text_color(t.foreground)))
       .child(h_flex().gap(8).items_center()
-        .child(btn("life-checkin", "Check in", "checkin", true))
-        .child(btn("life-plan", "Plan with leslie", "plan", false))
+        .child(btn)
         .child(div().flex_1())
         .child(div().text_size(10.5).text_color(t.dim).child(this.typing ? "⌘Enter = check in" : "Click the box to type")))
       .when(!!this.note, (e) => e.child(div().text_size(11).text_color(/failed|first/.test(this.note) ? t.blocked : t.dim).child(this.note)));
