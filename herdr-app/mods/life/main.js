@@ -10,6 +10,8 @@ import { theme, props, home, exec, hc, readTextFile, notify, openOverlay, closeO
 const VAULT = `${home()}/vault`;
 const AGENT = "leslie";
 const PREFIX = "From Pranav (life mod):";
+const CAL = `${home()}/.local/bin/life-cal`;  // EventKit CLI: macOS Calendar, with Google synced in via Internet Accounts
+const ACCOUNTS = "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension";
 const pad = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const mins = (hm) => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
@@ -44,6 +46,7 @@ export default class Life extends View {
   init(_p, cx) {
     this.popup = Boolean(props()?.overlay);
     this.now = new Date(); this.game = null; this.pacts = null; this.checkedIn = false; this.note = ""; this.typing = false;
+    this.cal = { state: "loading", blocks: [] }; this.cals = null;  // blocks live in memory only
     if (this.popup) {
       this.box = TextareaState.new({ placeholder: "Tell leslie about your day, or what to plan…" });
       this.box.set_auto_grow(4, 14);
@@ -52,7 +55,9 @@ export default class Life extends View {
     }
     if (checking()) return;
     this.load(cx);
+    this.loadCal(cx);
     cx.timer.every(20000, (cx) => this.load(cx));
+    cx.timer.every(60000, (cx) => this.loadCal(cx));
     cx.timer.every(15000, (cx) => { this.now = new Date(); if (!this.popup) this.nudge(); cx.notify(); });
   }
 
@@ -70,6 +75,79 @@ export default class Life extends View {
       this.checkedIn = daily.code === 0;
       cx.notify();
     });
+  }
+
+  // Today's blocks from life-cal. Exit 4: no calendar access; 3: no calendar chosen.
+  loadCal(cx) {
+    cx.spawn(async (cx) => {
+      const r = await exec(CAL, ["list", "today"]).catch(() => ({ code: 127 }));
+      if (r.code === 0) { try { this.cal = { state: "ok", blocks: JSON.parse(r.stdout) }; } catch { this.cal = { state: "error", blocks: [] }; } }
+      else this.cal = { state: r.code === 4 ? "no-access" : r.code === 3 ? "no-calendar" : "error", blocks: [] };
+      cx.notify();
+    });
+  }
+
+  // Ask macOS for calendar access, then list calendars to pick from (Google ones appear once the account is added).
+  connect(cx) {
+    this.note = "Asking macOS for calendar access…"; cx.notify();
+    cx.spawn(async (cx) => {
+      const a = await exec(CAL, ["auth"]).catch(() => ({ code: 1, stdout: "" }));
+      if (!/granted/.test(a.stdout)) { this.note = "Calendar access is off: allow Herdr in System Settings > Privacy & Security > Calendars."; cx.notify(); return; }
+      const r = await exec(CAL, ["calendars"]).catch(() => ({ code: 1 }));
+      this.cals = r.code === 0 ? JSON.parse(r.stdout).filter((c) => c.writable) : [];
+      const google = this.cals.some((c) => /google|gmail/i.test(c.account));
+      this.note = google ? "Pick your calendar." : "No Google account in macOS Calendar yet: add it in Internet Accounts (Calendars on), then press Connect again.";
+      if (!google) await exec("open", [ACCOUNTS]).catch(() => {});
+      cx.notify();
+    });
+  }
+
+  useCal(title, cx) {
+    cx.spawn(async (cx) => {
+      const r = await exec(CAL, ["use", title]).catch(() => ({ code: 1 }));
+      this.cals = null; this.note = r.code === 0 ? "Calendar connected." : "Couldn't use that calendar.";
+      this.loadCal(cx); cx.notify();
+    });
+  }
+
+  // The block running now, else the next one today.
+  block() {
+    const n = this.now, t = (s) => new Date(s);
+    const b = this.cal.blocks;
+    const cur = b.find((x) => t(x.start) <= n && n < t(x.end));
+    if (cur) return { kind: "now", ...cur };
+    const next = b.find((x) => t(x.start) > n);
+    return next ? { kind: "next", ...next } : null;
+  }
+
+  blockLine(t) {
+    if (this.cal.state !== "ok") return null;
+    const b = this.block(), at = (s) => s.slice(11, 16);
+    if (!b) return div().text_color(t.dim).child(this.cal.blocks.length ? "No more blocks today" : "No blocks today");
+    return h_flex().gap(6).min_w(0)
+      .child(div().flex_none().text_color(b.kind === "now" ? t.accent : t.dim).child(b.kind === "now" ? `till ${at(b.end)}` : at(b.start)))
+      .child(div().flex_1().min_w(0).truncate().text_color(b.kind === "now" ? t.foreground : t.muted).child(b.title));
+  }
+
+  calSection(t) {
+    const at = (s) => s.slice(11, 16), n = this.now;
+    const head = div().text_size(10.5).text_color(t.dim).child("TODAY");
+    if (this.cal.state === "ok")
+      return v_flex().gap(3).child(head)
+        .when(!this.cal.blocks.length, (e) => e.child(div().text_color(t.dim).child("No blocks today. leslie adds them at check-in.")))
+        .children(this.cal.blocks.map((b, i) => {
+          const live = new Date(b.start) <= n && n < new Date(b.end), past = new Date(b.end) <= n;
+          return h_flex().id(`blk-${i}`).gap(10).text_color(live ? t.foreground : past ? t.dim : t.muted)
+            .child(div().flex_none().w(84).when(live, (e) => e.text_color(t.accent)).child(`${at(b.start)}–${at(b.end)}`))
+            .child(div().flex_1().min_w(0).truncate().child(b.title));
+        }));
+    const btn = (id, label, fn) => div().id(id).px(10).py(4).rounded(6).cursor_pointer().bg(t.raised).text_size(11.5).hover((s) => s.bg(t.hover))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => fn(cx)).child(label);
+    return v_flex().gap(6).child(head)
+      .when(!this.cals, (e) => e.child(h_flex().gap(8).items_center()
+        .child(btn("cal-connect", "Connect Google Calendar", (cx) => this.connect(cx)))
+        .child(div().text_size(10.5).text_color(t.dim).child(this.cal.state === "error" ? "life-cal failed" : "via macOS Calendar"))))
+      .when(!!this.cals, (e) => e.children(this.cals.map((c, i) => btn(`cal-${i}`, `${c.title} · ${c.account}`, (cx) => this.useCal(c.title, cx)))));
   }
 
   // Minutes now, and the work window state.
@@ -143,6 +221,7 @@ export default class Life extends View {
       .child(div().text_color(t.dim).child("LIFE"))
       .child(this.levelLine(t, false))
       .child(this.workLine(t))
+      .when(!!this.blockLine(t), (e) => e.child(this.blockLine(t)))
       .when(!!r, (e) => e.child(r));
   }
 
@@ -163,6 +242,7 @@ export default class Life extends View {
         .child(div().child(`Streak ${g?.streak ?? 0}`)).child(div().text_color(t.dim).child(`best ${g?.best ?? 0}`)))
       .child(this.workLine(t))
       .when(!!r, (e) => e.child(r))
+      .child(this.calSection(t))
       .child(div().id("life-box").px(10).py(8).rounded(7).border_1().border_color(this.typing ? t.accent : t.input).bg(t.raised ?? t.background).cursor_text()
         .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.box.focus(); })
         .on_key_down((e, cx) => { if (e.key === "enter" && e.modifiers.platform) { cx.stop_propagation(); this.send("checkin", cx); } })

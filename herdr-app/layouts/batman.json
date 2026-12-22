@@ -85,7 +85,7 @@
           "id": "life",
           "type": "block",
           "size": {
-            "px": 88
+            "px": 106
           },
           "content": {
             "mod": "life"
