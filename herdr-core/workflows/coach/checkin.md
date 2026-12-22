@@ -24,14 +24,11 @@ Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
    ## Thought    (only if done) situation / thought / feeling / for / against / fairer thought
    ## Tomorrow   start <t>, stop <t>, block: <what> <when>
    ```
-9. Update `~/vault/score.md`:
-   - `## Mood` table `| date | midday | night |`: fill tonight's night value (0-10) in the `<D>` row; add the row with midday `-` if missing.
-   - `## Track` table `| date | bed | wake | sleep h | meals | kcal | caffeine mg | last caffeine | work start | work stop | work h |`: fill the `<D>` row (bed is the night before). Times HH:MM, sleep h and work h to one decimal, meals a count, kcal and caffeine mg your rough estimates as plain numbers; anything missing is `-`. Keep a row midday already started. Numbers only: no XP.
-   - XP: check-in done +10; each Active habit done +10; thought record +5; trigger named +5. Never subtract.
-   - Level = 1 + XP // 150.
-   - Streak: days with a check-in. One missed day keeps it ("never miss twice"); two in a row reset it to 0.
-   - Append one row to `## Days` for `<D>` (the streak counts days lived): `| date | XP today | habits done/active | streak |`.
-   - Format: `## Now` (level, XP, XP to next level, streak, best streak), then `## Days`, then `## Mood`, then `## Weeks` and `## Chart` (see `weekly`). The life mod charts `## Days`, `## Mood` and `## Track`: keep their columns exactly.
+9. Record the numbers with `~/.local/bin/life` (the only writer of `data/*.csv`; it regenerates `score.md`, so never edit `score.md`). Pass only what you know; `life metrics` lists names and ranges:
+   - `life log <D> mood_night=<n> bed=<HH:MM> wake=<HH:MM> sleep_h=<h> meals=<n> last_caffeine=<HH:MM> work_start=<HH:MM> work_stop=<HH:MM> work_h=<h>` (bed is the night before `<D>`; hours to one decimal).
+   - Your estimates separately: `life log <D> kcal=<n> caffeine_mg=<n> --source estimate`.
+   - `life checkin <D> --at "<YYYY-MM-DD HH:MM from date>" --xp <n> --habits <done>/<active>` (add `--note baseline` on a baseline day). XP is yours to compute: check-in +10, each Active habit done +10, thought record +5, trigger named +5. Never subtract.
+   - It prints level, XP, XP to next, streak and best (never miss twice, computed from the check-in days): use those in your reply. A rejected value exits 2 with the reason: fix it, don't skip it.
 10. Reply in 3 lines at most: XP today, level and streak, tomorrow's plan. On a level-up, check the unlock rule in your template and offer the next habit from Later.
 11. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "checkin <D>" && git -C ~/vault push -q`.
-Check: `daily/<D>.md` exists with a Mood line, the `score.md` rows for `<D>` match it, and `life-cal list <D+1>` shows tomorrow's blocks.
+Check: `daily/<D>.md` exists with a Mood line, `life day <D>` shows its metrics and check-in, and `life-cal list <D+1>` shows tomorrow's blocks.

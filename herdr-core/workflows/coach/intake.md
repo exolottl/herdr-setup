@@ -8,7 +8,7 @@ Use when `~/vault/me/plan.md` doesn't exist, or Pranav asks to start over, to he
    - `## Later`: the other habits, in unlock order.
    - `## Pacts`: the Indistractable pacts he agrees to, for example "work starts 10:00, stops 19:00, laptop closed".
    - `## Support`: his professional and trusted people, if any.
-5. Create `~/vault/score.md` (format in `checkin`) at level 1, 0 XP, if missing.
+5. Run `life render` (creates `score.md` from `data/`; it starts at level 1, 0 XP).
 6. Read him back the plan in 5 lines. Change what he wants changed.
 7. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "intake: story and plan" && git -C ~/vault push -q`.
 Check: `me/plan.md` has Active, Later and Pacts; `score.md` exists.
