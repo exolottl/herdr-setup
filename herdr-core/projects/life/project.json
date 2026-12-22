@@ -29,24 +29,6 @@
         "vault"
       ],
       "tab": "Leslie"
-    },
-    {
-      "name": "ducard",
-      "role": "tutor",
-      "cwd": "~/vault",
-      "tab": "Ducard"
-    },
-    {
-      "name": "cassandra",
-      "role": "trainer",
-      "cwd": "~/vault",
-      "tab": "Cassandra"
-    },
-    {
-      "name": "talia",
-      "role": "founder",
-      "cwd": "~/vault",
-      "tab": "Talia"
     }
   ]
 }

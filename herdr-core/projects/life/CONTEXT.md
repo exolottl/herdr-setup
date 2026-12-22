@@ -1,29 +1,29 @@
 # life
 
-Pranav's learning, fitness and business hunt, run from the vault (`~/vault`, private). Personal details live in
-the vault, not here: this file is synced to a public repo.
+Pranav's life setup, run from the vault (`~/vault`, private). Personal details live in the vault, not here.
 
 ## How it works
 
-- **Cycles of 4-6 weeks:** one deep subject, one light subject, a fitness phase, a business focus (`~/vault/now.md`).
-  New interests are parked in `~/vault/backlog.md` until the cycle retro.
-- **Sessions on demand:** Pranav goes to ducard, cassandra or talia when he has time; each logs the session.
-- **Every cycle end:** leslie runs the retro and the next cycle is picked.
+- **One agent, leslie (coach).** Pranav starts an end-of-day check-in himself, often dictated with Wispr Flow.
+- **Intake first:** his story goes to `~/vault/me/story.md`, his plan to `~/vault/me/plan.md` (Active habits, Later, pacts).
+- **A small game:** XP, levels and a "never miss twice" streak in `~/vault/score.md`, plus a weekly text chart.
+  A new habit unlocks only after a level-up and steady check-ins.
+- Approach: Nir Eyal's *Indistractable* (internal triggers, timeboxing, pacts).
 
-## Who writes what
+## Files
 
-| Agent | Role | Writes |
-| --- | --- | --- |
-| leslie | coach | `now.md`, `backlog.md`, `reviews/` |
-| ducard | tutor | `learn/`, code in `~/Projects/personal/learn/` |
-| cassandra | trainer | `fitness/` |
-| talia | founder | `business/` |
+| Path | What |
+| --- | --- |
+| `me/` | story and plan |
+| `daily/` | one file per check-in |
+| `score.md` | XP, level, streak, weekly chart |
+| `business/`, `learn/`, `fitness/`, `reviews/`, `now.md`, `backlog.md` | old logs from the cycle setup: read only |
 
-Each specialist logs its sessions in its own folder. Everyone commits vault changes;
-nobody pushes.
+leslie commits vault changes; nobody pushes.
 
 ## Decisions
 
-- 2026-12-07: set up from Pranav's interview: 1 deep + 1 light per cycle; learns by building and by explaining
-  back; bodyweight strength + general athleticism; business = hunting for the idea (sector deep-dives, scorecards,
-  drills); coach tone direct, no guilt; always-on agents.
+- 2026-12-07: set up as cycles (deep + light subject) with four agents: leslie, ducard, cassandra, talia.
+- 2026-12-23: simplified at Pranav's request: leslie only; ducard, cassandra and talia removed from this profile.
+  Start with work start/stop and daily reflection; other habits unlock slowly. Check-ins are started by Pranav.
+  Old template and workflows backed up in `~/.config/herdr-core/state/bak-2026-12-23-life/`.
