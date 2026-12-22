@@ -57,6 +57,26 @@ function parseMood(s) {
   return out;
 }
 
+// "## Track", read by its header names so new columns don't shift old ones. "-" = missing.
+// | date | bed | wake | sleep h | meals | kcal | caffeine mg | last caffeine | work start | work stop | work h |
+function parseTrack(s) {
+  const head = s.split("\n").find((l) => /^\s*\|\s*date\s*\|/i.test(l));
+  if (!head) return {};
+  const cols = head.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim().toLowerCase());
+  const at = (r, name) => r[cols.indexOf(name)];
+  const tm = (c) => (/^\d{1,2}:\d{2}$/.test(c ?? "") ? c : null);
+  const out = {};
+  for (const r of table(s))
+    out[r[0]] = { bed: tm(at(r, "bed")), wake: tm(at(r, "wake")), sleep: num(at(r, "sleep h")), meals: num(at(r, "meals")),
+      kcal: num(at(r, "kcal")), caffeine: num(at(r, "caffeine mg")), lastCaf: tm(at(r, "last caffeine")),
+      start: tm(at(r, "work start")), stop: tm(at(r, "work stop")), work: num(at(r, "work h")) };
+  return out;
+}
+
+// The "day lived": before 05:00 it is still yesterday (he often checks in after midnight). Noon of that day.
+const ROLLOVER = 5;
+function lived(d) { const x = new Date(d); if (x.getHours() < ROLLOVER) x.setDate(x.getDate() - 1); x.setHours(12, 0, 0, 0); return x; }
+
 // The last n local dates, oldest first, ending today.
 function lastDays(n, now) {
   const out = [];
@@ -77,7 +97,7 @@ export default class Life extends View {
   init(_p, cx) {
     this.popup = Boolean(props()?.overlay);
     this.now = new Date(); this.game = null; this.pacts = null; this.checkedIn = false; this.note = ""; this.typing = false;
-    this.cal = { state: "loading", blocks: [] }; this.days = {}; this.mood = {}; this.cals = null;  // blocks live in memory only
+    this.cal = { state: "loading", blocks: [] }; this.days = {}; this.mood = {}; this.track = {}; this.pactText = ""; this.tab = "today"; this.cals = null;  // blocks live in memory only
     if (this.popup) {
       this.box = TextareaState.new({ placeholder: "Tell leslie about your day…" });
       this.box.set_auto_grow(4, 14);
@@ -96,7 +116,7 @@ export default class Life extends View {
 
   load(cx) {
     cx.spawn(async (cx) => {
-      const today = ymd(new Date());
+      const today = ymd(lived(new Date()));
       const [score, plan, daily] = await Promise.all([
         readTextFile(`${VAULT}/score.md`), readTextFile(`${VAULT}/me/plan.md`),
         exec("test", ["-f", `${VAULT}/daily/${today}.md`]).catch(() => ({ code: 1 })),
@@ -104,6 +124,8 @@ export default class Life extends View {
       this.game = score ? parseNow(section(score, "Now")) : null;
       this.days = score ? parseDays(section(score, "Days")) : {};
       this.mood = score ? parseMood(section(score, "Mood")) : {};
+      this.track = score ? parseTrack(section(score, "Track")) : {};
+      this.pactText = plan ? section(plan, "Pacts") : "";
       this.pacts = plan ? parsePacts(section(plan, "Pacts"), today) : null;
       this.checkedIn = daily.code === 0;
       cx.notify();
@@ -113,7 +135,7 @@ export default class Life extends View {
   // Today's blocks from life-cal. Exit 4: no calendar access; 3: no calendar chosen.
   loadCal(cx) {
     cx.spawn(async (cx) => {
-      const r = await exec(CAL, ["list", "today"]).catch(() => ({ code: 127 }));
+      const r = await exec(CAL, ["list", ymd(new Date())]).catch(() => ({ code: 127 }));
       if (r.code === 0) { try { this.cal = { state: "ok", blocks: JSON.parse(r.stdout) }; } catch { this.cal = { state: "error", blocks: [] }; } }
       else this.cal = { state: r.code === 4 ? "no-access" : r.code === 3 ? "no-calendar" : "error", blocks: [] };
       cx.notify();
@@ -166,7 +188,7 @@ export default class Life extends View {
 
   calSection(t) {
     const at = (s) => s.slice(11, 16), n = this.now;
-    const head = div().text_size(10.5).text_color(t.dim).child("TODAY");
+    const head = div().text_size(10.5).text_color(t.dim).child(this.now.getHours() < ROLLOVER ? "TOMORROW" : "TODAY");
     if (this.cal.state === "ok")
       return v_flex().gap(3).child(head)
         .when(!this.cal.blocks.length, (e) => e.child(div().text_color(t.dim).child("No blocks today. leslie adds them at check-in.")))
@@ -188,13 +210,14 @@ export default class Life extends View {
   // Minutes now, and the work window state.
   work() {
     const p = this.pacts; if (!p?.start || !p?.stop) return null;
-    const n = this.now.getHours() * 60 + this.now.getMinutes(), a = mins(p.start), b = mins(p.stop);
+    // After midnight (before the rollover) it's still the evening of the day lived.
+    const n = this.now.getHours() * 60 + this.now.getMinutes() + (this.now.getHours() < ROLLOVER ? 24 * 60 : 0), a = mins(p.start), b = mins(p.stop);
     return { ...p, n, state: n < a ? "before" : n < b ? "working" : "after", left: b - n, until: a - n };
   }
 
   nudge() {
     const w = this.work(); if (!w || w.state !== "after") return;
-    const key = ymd(this.now);
+    const key = ymd(lived(this.now));
     if (localStorage.getItem("life.toasted") === key) return;
     localStorage.setItem("life.toasted", key);
     if (w.n - mins(w.stop) > 30) return;  // opened long after the stop: no late toast
@@ -276,7 +299,7 @@ export default class Life extends View {
   dayMood(d) { const m = this.mood[d]; if (!m) return null; const v = [m.midday, m.night].filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b) / v.length : null; }
 
   sparkline(t) {
-    const ds = lastDays(14, this.now), vals = ds.map((d) => this.dayMood(d)), last = [...vals].reverse().find((v) => v != null);
+    const ds = lastDays(14, lived(this.now)), vals = ds.map((d) => this.dayMood(d)), last = [...vals].reverse().find((v) => v != null);
     if (last == null) return null;
     return h_flex().gap(8).items_center()
       .child(div().text_color(t.dim).child("Mood"))
@@ -286,7 +309,7 @@ export default class Life extends View {
   }
 
   moodChart(t) {
-    const ds = lastDays(14, this.now), H = 70;
+    const ds = lastDays(14, lived(this.now)), H = 70;
     const vals = ds.flatMap((d) => { const m = this.mood[d]; return m ? [m.midday, m.night] : []; }).filter((v) => v != null);
     const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b) / vals.length * 10) / 10 : null;
     const bar = (v, id, dim) => div().id(id).w(7).rounded(2).h(v == null ? 2 : Math.max(3, v / 10 * H)).bg(this.moodColor(t, v)).when(dim || v == null, (e) => e.opacity(v == null ? 0.3 : 0.55));
@@ -300,9 +323,68 @@ export default class Life extends View {
         .child(div().child(ds[0].slice(5))).child(div().child(ds[7].slice(5))).child(div().child("today")));
   }
 
+  // One 14-day bar row: values scaled to max, a dashed target line if given, average on the right.
+  miniBars(t, id, label, vals, max, fmt, color, target) {
+    const H = 34, have = vals.filter((v) => v != null);
+    const avg = have.length ? have.reduce((a, b) => a + b) / have.length : null;
+    return v_flex().gap(3)
+      .child(h_flex().justify_between().text_size(10.5)
+        .child(div().text_color(t.dim).child(label))
+        .child(div().text_color(t.muted).child(avg == null ? "no data yet" : `avg ${fmt(avg)}`)))
+      .child(div().relative().h(H).border_b(1).border_color(t.border)
+        .when(target != null, (e) => e.child(div().absolute().left(0).right(0).bottom(Math.min(1, target / max) * H).h(1).bg(t.dim).opacity(0.5)))
+        .child(h_flex().absolute().left(0).right(0).bottom(0).h(H).items_end().justify_between()
+          .children(vals.map((v, i) => div().id(`${id}-${i}`).w(14).rounded(2).h(v == null ? 2 : Math.max(2, Math.min(1, v / max) * H))
+            .bg(v == null ? t.dim : color(v)).when(v == null, (e) => e.opacity(0.3))))));
+  }
+
+  // Minutes late (+) or early (-) against the planned start for that date, around a centre line.
+  startBars(t, ds) {
+    const H = 34, mid = H / 2, cap = 120;
+    const vals = ds.map((d) => { const r = this.track[d], plan = parsePacts(this.pactText, d).start; return r?.start && plan ? mins(r.start) - mins(plan) : null; });
+    const have = vals.filter((v) => v != null);
+    const avg = have.length ? Math.round(have.reduce((a, b) => a + b) / have.length) : null;
+    return v_flex().gap(3)
+      .child(h_flex().justify_between().text_size(10.5)
+        .child(div().text_color(t.dim).child("WORK START vs PLAN"))
+        .child(div().text_color(t.muted).child(avg == null ? "no data yet" : avg === 0 ? "on time on average" : `${Math.abs(avg)}m ${avg > 0 ? "late" : "early"} on average`)))
+      .child(div().relative().h(H)
+        .child(div().absolute().left(0).right(0).top(mid).h(1).bg(t.border))
+        .child(h_flex().absolute().left(0).right(0).top(0).h(H).justify_between()
+          .children(vals.map((v, i) => {
+            const h = v == null ? 2 : Math.max(2, Math.min(1, Math.abs(v) / cap) * mid);
+            return div().id(`st-${i}`).w(14).h(H).relative()
+              .child(div().absolute().left(0).w(14).h(h).rounded(2).top(v == null ? mid - 1 : v > 0 ? mid : mid - h)
+                .bg(v == null ? t.dim : v > 10 ? t.blocked : (t.done ?? t.working)).when(v == null, (e) => e.opacity(0.3)));
+          }))));
+  }
+
+  // Hours from a day's last caffeine to that night's bed (the next day's row holds it; bed before noon is after midnight).
+  cafGap(ds) {
+    return ds.map((d) => {
+      const n = new Date(d + "T12:00"); n.setDate(n.getDate() + 1);
+      const caf = this.track[d]?.lastCaf, bed = this.track[ymd(n)]?.bed;
+      if (!caf || !bed) return null;
+      const b = mins(bed) + (mins(bed) < 12 * 60 ? 24 * 60 : 0), c = mins(caf);
+      return Math.max(0, (b - c) / 60);
+    });
+  }
+
+  trackCharts(t) {
+    const ds = lastDays(14, lived(this.now)), col = (k) => ds.map((d) => this.track[d]?.[k] ?? null), one = (v) => `${Math.round(v * 10) / 10}`;
+    return v_flex().gap(10)
+      .child(this.miniBars(t, "sl", "SLEEP HOURS", col("sleep"), 10, (v) => `${one(v)}h`, (v) => (v < 6 ? t.blocked : v < 7 ? t.accent : (t.done ?? t.working)), 8))
+      .child(this.miniBars(t, "ml", "MEALS", col("meals"), 4, one, (v) => (v < 2 ? t.blocked : t.accent), 3))
+      .child(this.miniBars(t, "kc", "KCAL (estimate)", col("kcal"), 3500, (v) => `${Math.round(v)}`, () => t.accent, 2200))
+      .child(this.miniBars(t, "cf", "CAFFEINE MG (estimate)", col("caffeine"), 500, (v) => `${Math.round(v)} mg`, (v) => (v > 400 ? t.blocked : t.accent), 400))
+      .child(this.miniBars(t, "cg", "LAST CAFFEINE → BED (hours)", this.cafGap(ds), 12, (v) => `${one(v)}h`, (v) => (v < 6 ? t.blocked : v < 8 ? t.accent : (t.done ?? t.working)), 8))
+      .child(this.miniBars(t, "wk", "WORK HOURS", col("work"), 10, (v) => `${one(v)}h`, () => t.accent, null))
+      .child(this.startBars(t, ds));
+  }
+
   // Last 4 weeks, Monday first; a cell's strength is the share of Active habits done that day.
   heatmap(t) {
-    const today = ymd(this.now), back = (this.now.getDay() + 6) % 7, ds = lastDays(21 + back + 1, this.now);
+    const day = lived(this.now), today = ymd(day), back = (day.getDay() + 6) % 7, ds = lastDays(21 + back + 1, day);
     while (ds.length % 7) ds.push(null);
     const weeks = []; for (let i = 0; i < ds.length; i += 7) weeks.push(ds.slice(i, i + 7));
     const done = Object.keys(this.days).filter((d) => ds.includes(d)).length;
@@ -354,8 +436,11 @@ export default class Life extends View {
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => closeOverlay(props().overlay)).child("×")))
       .child(this.levelLine(t, true))
-      .child(this.heatmap(t))
-      .child(this.moodChart(t))
+      .child(h_flex().gap(4).children([["today", "Today"], ["stats", "Stats"]].map(([k, l]) => div().id(`tab-${k}`).px(10).py(3).rounded(6).cursor_pointer().text_size(11.5)
+        .bg(this.tab === k ? t.raised : t.background).text_color(this.tab === k ? t.foreground : t.dim).hover((s) => s.text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { this.tab = k; cx.notify(); }).child(l))))
+      .when(this.tab === "stats", (e) => e.child(this.heatmap(t)).child(this.moodChart(t)).child(this.trackCharts(t)))
+      .when(this.tab === "today", (e) => e
       .child(this.workLine(t))
       .when(!!r, (e) => e.child(r))
       .child(this.calSection(t))
@@ -366,7 +451,7 @@ export default class Life extends View {
       .child(h_flex().gap(8).items_center()
         .child(btn)
         .child(div().flex_1())
-        .child(div().text_size(10.5).text_color(t.dim).child(this.typing ? "⌘Enter = check in" : "Click the box to type")))
+        .child(div().text_size(10.5).text_color(t.dim).child(this.typing ? "⌘Enter = check in" : "Click the box to type"))))
       .when(!!this.note, (e) => e.child(div().text_size(11).text_color(/failed|first/.test(this.note) ? t.blocked : t.dim).child(this.note)));
   }
 }

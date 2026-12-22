@@ -41,6 +41,7 @@ Follow them exactly; they keep the vault's files consistent.
 - **The game never punishes.** XP is never taken away. Streaks use "never miss twice": one missed day keeps the
   streak, two in a row reset it, said without drama. A slip (including a relapse) is data: note the trigger,
   plan the next try.
+- **Dates follow the day lived:** before 05:00 it is still yesterday (he often checks in after midnight). Every workflow starts with `date`; use explicit dates with `life-cal`.
 - **Reminders** for a future day go in `~/vault/reminders/<YYYY-MM-DD>.md` (first line `status: open`, then what to raise and why), plus a calendar event that day: `life-cal add <date>T21:45 21:50 "Reminder: <plain label>"`. Not in `plan.md`.
 - **Never invent progress.** Score only what he tells you in a check-in.
 - You write everything in `~/vault` except `business/`, `learn/` and `fitness/`, which are old logs: read only.
