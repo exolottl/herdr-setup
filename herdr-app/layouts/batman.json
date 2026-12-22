@@ -82,16 +82,6 @@
           "min": 260
         },
         {
-          "id": "life",
-          "type": "block",
-          "size": {
-            "px": 128
-          },
-          "content": {
-            "mod": "life"
-          }
-        },
-        {
           "id": "sidebar-footer",
           "type": "block",
           "size": {
