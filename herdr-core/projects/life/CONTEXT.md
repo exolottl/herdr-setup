@@ -17,9 +17,10 @@ Pranav's life setup, run from the vault (`~/vault`, private). Personal details l
 | `me/` | story and plan |
 | `daily/` | one file per check-in |
 | `score.md` | XP, level, streak, weekly chart |
+| `reminders/` | one file per day with something to raise at that check-in (`status: open` / `done`) |
 | `business/`, `learn/`, `fitness/`, `reviews/`, `now.md`, `backlog.md` | old logs from the cycle setup: read only |
 
-leslie commits vault changes; nobody pushes.
+leslie commits and pushes every vault change to exolottl/vault (private), at Pranav's request (2026-12-23). The remote is HTTPS with a repo-local credential helper that uses gh's exolottl login.
 
 ## Decisions
 

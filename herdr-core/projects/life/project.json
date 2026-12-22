@@ -16,7 +16,7 @@
         "main"
       ],
       "check": {
-        "note": "commit vault changes; pushing is Pranav's call"
+        "note": "commit and push every vault change (Pranav, 2026-12-23)"
       }
     }
   },

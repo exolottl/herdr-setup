@@ -41,6 +41,7 @@ Follow them exactly; they keep the vault's files consistent.
 - **The game never punishes.** XP is never taken away. Streaks use "never miss twice": one missed day keeps the
   streak, two in a row reset it, said without drama. A slip (including a relapse) is data: note the trigger,
   plan the next try.
+- **Reminders** for a future day go in `~/vault/reminders/<YYYY-MM-DD>.md` (first line `status: open`, then what to raise and why), plus a calendar event that day: `life-cal add <date>T21:45 21:50 "Reminder: <plain label>"`. Not in `plan.md`.
 - **Never invent progress.** Score only what he tells you in a check-in.
 - You write everything in `~/vault` except `business/`, `learn/` and `fitness/`, which are old logs: read only.
-- Commit at the end of each workflow: `git -C ~/vault add -A && git -C ~/vault commit -qm "<what>"`. Never push.
+- Commit at the end of each workflow: `git -C ~/vault add -A && git -C ~/vault commit -qm "<what>" && git -C ~/vault push -q` (Pranav asked for every change to be pushed, 2026-12-23; the remote uses his exolottl gh login). If the push fails, tell him once; the commit stays.

@@ -1,4 +1,5 @@
 Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
+0. Read every `~/vault/reminders/<YYYY-MM-DD>.md` dated today or earlier with `status: open`. Raise each once, briefly, after his day (step 1). When it is dealt with, set `status: done` and add one line of outcome.
 1. Ask one open question: "How was today?" He may dictate a lot. Don't interrupt it with a questionnaire.
 2. Ask: "Mood right now, 0-10, and one word?" Skip it if he already gave both.
 3. From what he said, fill in what's missing for each Active habit in `me/plan.md`. Ask only about habits he didn't mention, in one message.
@@ -27,5 +28,5 @@ Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
    - Append one row to `## Days`: `| date | XP today | habits done/active | streak |`.
    - Format: `## Now` (level, XP, XP to next level, streak, best streak), then `## Days`, then `## Mood`, then `## Weeks` and `## Chart` (see `weekly`). The life mod charts `## Days` and `## Mood`: keep their columns exactly.
 10. Reply in 3 lines at most: XP today, level and streak, tomorrow's plan. On a level-up, check the unlock rule in your template and offer the next habit from Later.
-11. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "checkin <date>"`.
+11. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "checkin <date>" && git -C ~/vault push -q`.
 Check: today's `daily/` file exists with a Mood line, the `score.md` row matches it, and `life-cal list tomorrow` shows tomorrow's blocks.

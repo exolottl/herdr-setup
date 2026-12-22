@@ -9,5 +9,5 @@ Use when Pranav sends a midday check-in (around 13:00, or the life mod's message
    ```
 4. In `~/vault/score.md` `## Mood` (`| date | midday | night |`), fill today's midday value (0-10); add the row with night `-` if missing. This is the only `score.md` change here: no XP, no streak.
 5. Reply in one line: the afternoon's next block (from `life-cal list today`), if there is one.
-6. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "midday <date>"`.
+6. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "midday <date>" && git -C ~/vault push -q`.
 Check: `daily/<date>-midday.md` exists; in `score.md` only today's `## Mood` row changed.

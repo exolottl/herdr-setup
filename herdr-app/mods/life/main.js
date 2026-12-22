@@ -89,7 +89,7 @@ export default class Life extends View {
     this.loadCal(cx);
     cx.timer.every(20000, (cx) => this.load(cx));
     cx.timer.every(60000, (cx) => this.loadCal(cx));
-    cx.timer.every(15000, (cx) => { this.now = new Date(); if (!this.popup) this.nudge(); cx.notify(); });
+    cx.timer.every(15000, (cx) => { this.now = new Date(); if (!this.popup) { this.nudge(); this.blockToast(); } cx.notify(); });
   }
 
   close() { this.box?.release(); }
@@ -200,6 +200,29 @@ export default class Life extends View {
     if (w.n - mins(w.stop) > 30) return;  // opened long after the stop: no late toast
     notify({ title: `${w.stop}: work stops now`, body: "Close the laptop. Check in with leslie when you're ready.", level: "info", timeout: 15000,
       action: { name: "mod.open", args: { name: "life" } } });
+  }
+
+  // A toast when a calendar block starts (backup for macOS Calendar alerts). Once per block, only near its start.
+  blockToast() {
+    if (this.cal.state !== "ok") return;
+    const n = this.now;
+    for (const b of this.cal.blocks) {
+      const s = new Date(b.start), late = (n - s) / 60000;
+      if (late < 0 || late > 3) continue;
+      const key = `life.blk.${b.start}`;
+      if (localStorage.getItem(key)) continue;
+      localStorage.setItem(key, "1");
+      notify({ title: b.title, body: `Now until ${b.end.slice(11, 16)}`, level: "info", timeout: 20000, action: { name: "mod.open", args: { name: "life" } } });
+    }
+    // And when it ends.
+    for (const b of this.cal.blocks) {
+      const e = new Date(b.end), late = (n - e) / 60000;
+      if (late < 0 || late > 3) continue;
+      const key = `life.end.${b.end}.${b.title}`;
+      if (localStorage.getItem(key)) continue;
+      localStorage.setItem(key, "1");
+      notify({ title: `${b.title}: done`, body: `Ended ${b.end.slice(11, 16)}. Wrap up and take a break.`, level: "success", timeout: 20000, action: { name: "mod.open", args: { name: "life" } } });
+    }
   }
 
   openPopup() { openOverlay({ mod: "life", kind: "window", key: "life", width: 440 }); }
