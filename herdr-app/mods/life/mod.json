@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Life",
+  "palette": [
+    { "title": "Life: check in or plan with leslie", "command": "mod.open", "args": { "name": "life" },
+      "words": "life check in checkin leslie plan day level xp streak work window" }
+  ],
+  "overlay": { "kind": "window", "key": "life", "width": 440 }
+}
