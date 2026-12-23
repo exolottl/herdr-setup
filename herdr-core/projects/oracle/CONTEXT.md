@@ -31,14 +31,19 @@ Read `CLAUDE.md` first (routes, settings, checks, rules). Then:
   - `widget.rs`: `/api/widget`.
   - `history.rs`: `/api/widget/history`, the dashboard's habit grids.
   - `notify.rs`: reminder rules. The `NOTIFY` block holds every time.
+  - `chat.rs`: the chat thread with leslie (`~/.local/state/oracle/chat.jsonl`, 0600), `GET /api/chat`, and the
+    `oracle reply "<text>"` CLI leslie answers with. Rejects arguments starting with `-`. Keeps the last 30 days
+    or 500 messages, whichever is smaller.
   - `tests/app.rs` uses a fake `life` and a fake `hc`, so nothing reaches leslie.
 - `assets/checkin.html`: the web check-in bar. It reloads on SSE, on return after 30s or more hidden, and on SSE
   reconnect, because Android pauses the stream in the background.
 - `android/` (Kotlin, no Compose, plain Views and Canvas; README there). Package `com.pranav.oracle.widget`, v0.2.
   - `AppActivity`: the launcher. The dashboard full screen in a WebView, oracle host only, offline screen with
     retry.
-  - `CheckinActivity` and `Checkin.kt`: the native check-in. Posts `{id,text}` with `Origin: ORACLE_URL`. The
-    draft and id are kept until sent, so a retry is idempotent.
+  - `ChatActivity`, `Chat.kt` and `Checkin.kt`: the chat with leslie. Sending posts `{id,text}` to `/checkin`
+    with `Origin: ORACLE_URL`; the draft and id are kept until sent, so a retry is idempotent. The thread polls
+    every 4 s while open. Each reply notifies once (title "Leslie", "Life" on the lock screen). The phone caches
+    30 days only. Inside the app a native "Message Leslie" bar replaces the page's check-in bar.
   - `Notify.kt`: leslie's 4 reminders from `/api/widget`'s `due`. Each key is shown once, ever. Lock screen
     shows "Life" only.
   - `RefreshWorker`: WorkManager every 15 min. It fetches both APIs, redraws the widgets and runs Notify.
@@ -104,7 +109,8 @@ food or substance notifications. The phone polls every 15 min, so a reminder can
 
 ## State (2026-12-23) and open items
 
-Shipped and live: server with `due`, APK v0.2 (sha256 86e3261d…). Pranav has installed it.
+Shipped and live: server with `due` and chat. APK v0.3 is in `android/dist` (sha256 6e526919…); Pranav has v0.2
+installed. leslie answers phone messages with `~/.local/libexec/oracle/oracle reply`, as its template says.
 
 Untested on the device:
 - A notification actually firing. The first chance is midday 13:00 if no midday is logged.
@@ -139,5 +145,8 @@ Known gaps and ideas:
 - 2026-12-23: The app is a WebView shell plus a native check-in, not a native rewrite, so it never drifts from the
   vault dashboard. Pranav chose this.
 - 2026-12-23: Reminders are computed by the server (`due`), shown once per key by the phone, to leslie's rules.
+- 2026-12-23: Chat with leslie in the app. Phone to leslie still goes through `hc send`; leslie to phone goes
+  through `oracle reply` into a private thread file, with no network listener. leslie replies only and never starts
+  a thread. The thread is a transport (30 days / 500 messages); the record is the vault's daily notes.
 - 2026-12-23: The repo is pushed to the private `exolottl/oracle` (Pranav's personal account). `docs/refs/` and
   `.impeccable/review/` stay local.
