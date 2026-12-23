@@ -8,29 +8,40 @@
       "path": "~/Projects/work/personal/oracle",
       "kind": "dev",
       "stack": [
-        "rust/cargo"
+        "rust",
+        "android/kotlin (gradle)"
       ],
       "check": {
         "build": "cargo build --release",
         "test": "cargo test",
-        "lint": "cargo clippy -- -D warnings",
-        "note": "Pranav's life app: a local Rust server on his Mac, reached from his phone over Tailscale only. Run it with hc-team serve, never in the background. Commits and pushes only when Pranav asks."
+        "lint": "cargo clippy --all-targets -- -D warnings",
+        "android": "cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ANDROID_HOME=/opt/homebrew/share/android-commandlinetools gradle testDebugUnitTest lintDebug && ./build-apk.sh",
+        "note": "Pranav's life app: a Rust server on his Mac plus an Android app and widgets, reached from his phone over Tailscale only. Dev server on 8485 with hc-team serve, never in the background; the live service on 8484 is bruce's (launchd). cargo is under rustup: export PATH=\"$(dirname $(rustup which cargo)):$PATH\". Commits and pushes only when Pranav asks; push to exolottl/oracle with the exolottl gh token (the active gh account is pranavpaathz)."
       },
       "base": "main",
       "bases": [
         "main"
+      ],
+      "github": "exolottl/oracle",
+      "docs": [
+        "CLAUDE.md",
+        "docs/widget.md",
+        "android/README.md"
       ]
     }
   },
   "agents": [
     {
-      "name": "tim-oracle",
-      "role": "scout",
+      "name": "alfred-oracle",
+      "role": "lead",
       "cwd": "~/Projects/work/personal/oracle",
-      "tab": "Scout",
-      "owns": [
-        "oracle"
-      ]
+      "tab": "Lead"
+    },
+    {
+      "name": "damian-oracle",
+      "role": "dev",
+      "repo": "oracle",
+      "tab": "oracle"
     }
   ]
 }
