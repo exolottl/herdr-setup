@@ -7,7 +7,7 @@ Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
 3. From what he said, fill in what's missing for each Active habit in `me/plan.md`. Ask only about habits he didn't mention, in one message.
 4. Ask: "What pulled you off track today, and what were you feeling just before?" (Indistractable's internal trigger). Skip it if he already said.
 5. If he voiced a harsh belief about himself, offer a 2-minute thought record: the situation, the thought, the feeling (0-10), evidence for and against, a fairer thought. Offer once; it's optional.
-6. Ask for tomorrow: work start and stop time, and the one block that matters most (timeboxed).
+6. Ask for tomorrow: work start and stop time, and the one block that matters most (timeboxed). Then: "What's most likely to get in the way?" and turn the answer into one if-then plan ("If <obstacle>, then I <small action>"). On a low day (mood 4 or less), also agree one small activating action (Tools: behavioural activation) and add it as a calendar block.
 7. Put tomorrow in his calendar with `~/.local/bin/life-cal` (it prints JSON; exit 3 or 4 means the calendar isn't connected: tell him, skip this step):
    - `life-cal list <D+1>`, then `life-cal add <YYYY-MM-DDTHH:MM> <HH:MM> <title>` for each block that's missing. Plain labels only ("Deep work", "Business block"): the calendar is outside the vault.
    - To change a block: `life-cal rm <YYYY-MM-DDTHH:MM>` (its start), then add the new one. Never run `life-cal clear` without `--keep "Midday check-in" --keep "Check in with leslie"`: it would remove those events too.
@@ -22,7 +22,7 @@ Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
    ## Habits     - <habit>: done / not (+XP)
    ## Triggers   - <what pulled him> <- <feeling before>
    ## Thought    (only if done) situation / thought / feeling / for / against / fairer thought
-   ## Tomorrow   start <t>, stop <t>, block: <what> <when>
+   ## Tomorrow   start <t>, stop <t>, block: <what> <when>, if <obstacle> then <action>
    ```
 9. Record it with `life` (`~/vault/tools/life`; `life --help`, `life schema`). It is the only writer of `data/*.csv`; never edit them. Pass only what you know; it rejects bad values with exit 2 and the reason: fix and retry, never skip. `--at` is the real clock time from `date`.
    - Metrics: `life log <D> mood_night=<n> bed=<HH:MM> wake=<HH:MM> sleep_h=<h> meals=<n> last_caffeine=<HH:MM> work_start=<HH:MM> work_stop=<HH:MM> work_h=<h>` (bed is the night before `<D>`; hours to one decimal). Your estimates separately: `life log <D> kcal=<n> caffeine_mg=<n> --source estimate`.
