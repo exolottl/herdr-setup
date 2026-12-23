@@ -31,6 +31,7 @@ Read `CLAUDE.md` first (routes, settings, checks, rules). Then:
   - `widget.rs`: `/api/widget`.
   - `history.rs`: `/api/widget/history`, the dashboard's habit grids.
   - `notify.rs`: reminder rules. The `NOTIFY` block holds every time.
+  - `urge.rs`: `GET /api/urges`: leslie's urge list and advice (`schema.rules.urges`) and "Urges this week".
   - `chat.rs`: the chat thread with leslie (`~/.local/state/oracle/chat.jsonl`, 0600), `GET /api/chat`, and the
     `oracle reply "<text>"` CLI leslie answers with. Rejects arguments starting with `-`. Keeps the last 30 days
     or 500 messages, whichever is smaller.
@@ -44,6 +45,12 @@ Read `CLAUDE.md` first (routes, settings, checks, rules). Then:
     with `Origin: ORACLE_URL`; the draft and id are kept until sent, so a retry is idempotent. The thread polls
     every 4 s while open. Each reply notifies once (title "Leslie", "Life" on the lock screen). The phone caches
     30 days only. Inside the app a native "Message Leslie" bar replaces the page's check-in bar.
+  - `UrgeActivity`, `Urge.kt`, `WaveView.kt`, `Outbox.kt`: urge surfing (brief `.impeccable/surfaces/urge.md`).
+    leslie's protocol: an `urge start …` and an `urge end …` line through `/checkin` (queued offline in `Outbox`);
+    leslie logs the `urge` event. Advice is shown exactly. Wording: "It passed" / "I acted on it", then "Logged.
+    That's data, not failure." Never 'relapse', 'failed', 'gave in', 'clean days' or day counters; no XP. The help
+    row (leslie's words, 14416 / 112 / a contact) is always one tap away and opens itself at 9–10 or on self-harm
+    words. It is never a notification.
   - `Notify.kt`: leslie's 4 reminders from `/api/widget`'s `due`. Each key is shown once, ever. Lock screen
     shows "Life" only.
   - `RefreshWorker`: WorkManager every 15 min. It fetches both APIs, redraws the widgets and runs Notify.
@@ -145,6 +152,8 @@ Known gaps and ideas:
 - 2026-12-23: The app is a WebView shell plus a native check-in, not a native rewrite, so it never drifts from the
   vault dashboard. Pranav chose this.
 - 2026-12-23: Reminders are computed by the server (`due`), shown once per key by the phone, to leslie's rules.
+- 2026-12-23: Urge surfing in the app. The `urge` kind, the list and the advice are leslie's (`~/vault/me/urges.json`,
+  carried into `life export` by bruce). The review runs in leslie's weekly workflow, with no separate reminder.
 - 2026-12-23: Chat with leslie in the app. Phone to leslie still goes through `hc send`; leslie to phone goes
   through `oracle reply` into a private thread file, with no network listener. leslie replies only and never starts
   a thread. The thread is a transport (30 days / 500 messages); the record is the vault's daily notes.
