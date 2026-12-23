@@ -1,5 +1,12 @@
 Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
 **Dates.** Run `date` first. The day lived (`<D>`) is today's date, unless the local time is before 05:00: then it is yesterday's. "Today" below means `<D>`, and "tomorrow" means `<D>+1` (at 01:30 that is the current calendar date). Always pass explicit dates to `life-cal`, never `today` or `tomorrow`.
+**Urge messages (any time, not a check-in).** A phone message `From Pranav (phone): urge start · ...` or `urge end · ...` is an urge he is surfing in the oracle app. Don't run the check-in for it.
+- `<D>` is the day lived when the urge started. `started` (HH:MM) is its key: the end message re-logs the same `started`, which replaces the open event.
+- Start: `life event <D> urge what=<key> started=<HH:MM> start=<0-10> outcome=open [feeling=<word>] --at "<now>"`, then `~/.local/libexec/oracle/oracle reply "<one line>"`: one line of support for that urge (you may draw on its advice in `me/urges.json`, which you edit; `life export` carries it as `rules.urges`). No lecture, no question.
+- End: `life event <D> urge what=<key> started=<HH:MM> start=<n> peak=<n> end=<n> minutes=<n> outcome=passed|acted [feeling=<word>] --at "<now>"`, then one `oracle reply` line: passed, name that he rode it out; acted, no guilt, it is data, note the trigger.
+- No XP for urges. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "urge <D> <HH:MM>" && git -C ~/vault push -q`.
+- If anything in it is about self-harm or being unsafe, the safety rule in your template comes first.
+
 0. Read every `~/vault/reminders/<YYYY-MM-DD>.md` dated `<D>` or earlier with `status: open`. Raise each once, briefly, after his day (step 1). When it is dealt with, set `status: done` there, add one line of outcome, and record `life event <its date> reminder label=<label> status=done`.
 1. Ask one open question: "How was today?" He may dictate a lot. Don't interrupt it with a questionnaire.
 2. Ask: "Mood right now, 0-10, and one word?" Skip it if he already gave both.
