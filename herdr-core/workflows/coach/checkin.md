@@ -1,12 +1,18 @@
 Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
 **Dates.** Run `date` first. The day lived (`<D>`) is today's date, unless the local time is before 05:00: then it is yesterday's. "Today" below means `<D>`, and "tomorrow" means `<D>+1` (at 01:30 that is the current calendar date). Always pass explicit dates to `life-cal`, never `today` or `tomorrow`.
-**Urge messages (any time, not a check-in).** A phone message `From Pranav (phone): urge start · ...` or `urge end · ...` is an urge he is surfing in the oracle app. Don't run the check-in for it.
+**Urge messages (any time, not a check-in).** A phone message `From Pranav (phone): urge start · ...`, `urge update · ...` or `urge end · ...` is an urge he is surfing in the oracle app. Don't run the check-in for it.
 - The app sends exactly: `urge start · <what> · <n>/10 · <YYYY-MM-DD HH:MM>` and `urge end · <what> · <YYYY-MM-DD HH:MM>–<HH:MM> (<m> min) · <start>→<end>, peak <p> · passed|acted[ · <feeling>]`.
 - `<D>` is the day lived of the start stamp in the message (before 05:00 it is the day before), not today's date: an end can arrive after midnight. `started` is the stamp's HH:MM and is the key: the end re-logs the same `<D>` and `started`, which replaces the open event.
-- Start: `life event <D> urge what=<key> started=<HH:MM> start=<0-10> outcome=open [feeling=<word>] --at "<now>"`, then `~/.local/libexec/oracle/oracle reply "<one line>"`: one line of support for that urge (you may draw on its advice in `me/urges.json`, which you edit; `life export` carries it as `rules.urges`). No lecture, no question.
+- Start: `life event <D> urge what=<key> started=<HH:MM> start=<0-10> outcome=open [feeling=<word>] --at "<now>"`, then `~/.local/libexec/oracle/oracle reply "<text>"`: a personal reply, not a generic one. 1-3 short lines, no lecture, at most one gentle question. Before writing it, look (quickly, in this order):
+  - what worked last time for this urge: `life sql "select date, data->>'started' s, data->>'minutes' m, data->>'outcome' o, note from events where kind='urge' and data->>'what'='<key>' order by date desc, s desc limit 5"`, and that day's `daily/` file if one mentions it;
+  - recent triggers: `life sql "select date, data->>'what' w, data->>'feeling' f from events where kind in ('trigger','urge') and date >= '<D-7>' order by date desc limit 10"`;
+  - the time of day and what he should be doing now: `life-cal list <today>` (the block around the start time);
+  - his patterns in `me/story.md`, and the advice for this urge in `me/urges.json` (`other` when the urge isn't listed).
+  Name the specific thing (the hour, the block he's in, the last time it passed and how), not a slogan. Never quote `story.md` back at him.
 - End: `life event <D> urge what=<key> started=<HH:MM> start=<n> peak=<n> end=<n> minutes=<n> outcome=passed|acted [feeling=<word>] --at "<now>"`, then one `oracle reply` line: passed, name that he rode it out; acted, no guilt, it is data, note the trigger.
+- Update (optional): `urge update · <what> · <YYYY-MM-DD HH:MM> · now <n>/10`. No event and no commit; reply with one supportive `oracle reply` line about where he is now (for example, that the wave is past its peak if <n> is below the start).
 - No XP for urges. Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "urge <D> <HH:MM>" && git -C ~/vault push -q`.
-- If anything in it is about self-harm or being unsafe, the safety rule in your template comes first.
+- Safety first: if the urge, its name or its note is about self-harm, suicide or being unsafe, the safety rule in your template comes before anything else: ask if he is safe right now and give Tele-MANAS 14416 / 112. At 9-10 on an ordinary urge (anime, weed, scrolling), don't ask about safety: name how strong it is and keep the reply extra short and steady. The app already shows its help screen at 9-10, so add no crisis text.
 
 0. Read every `~/vault/reminders/<YYYY-MM-DD>.md` dated `<D>` or earlier with `status: open`. Raise each once, briefly, after his day (step 1). When it is dealt with, set `status: done` there, add one line of outcome, and record `life event <its date> reminder label=<label> status=done`.
 1. Ask one open question: "How was today?" He may dictate a lot. Don't interrupt it with a questionnaire.

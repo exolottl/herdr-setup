@@ -47,7 +47,8 @@ Read `CLAUDE.md` first (routes, settings, checks, rules). Then:
     30 days only. Inside the app a native "Message Leslie" bar replaces the page's check-in bar.
   - `UrgeActivity`, `Urge.kt`, `WaveView.kt`, `Outbox.kt`: urge surfing (brief `.impeccable/surfaces/urge.md`).
     leslie's protocol: an `urge start …` and an `urge end …` line through `/checkin` (queued offline in `Outbox`);
-    leslie logs the `urge` event. Advice is shown exactly. Wording: "It passed" / "I acted on it", then "Logged.
+    leslie logs the `urge` event; an `urge update` line goes when the strength rises by 2+ or reaches 9. The main
+    advice is leslie's live reply (chat polled every 4 s); urges.json lines are the fallback. Advice is shown exactly. Wording: "It passed" / "I acted on it", then "Logged.
     That's data, not failure." Never 'relapse', 'failed', 'gave in', 'clean days' or day counters; no XP. The help
     row (leslie's words, 14416 / 112 / a contact) is always one tap away and opens itself at 9–10 or on self-harm
     words. It is never a notification.
