@@ -8,7 +8,7 @@ Tailscale (`tailscale serve`, HTTPS on his tailnet): no public URL, no Cloudflar
 
 - **Data** lives in `~/vault/data` (private repo, pushed). The only writer is the `life` CLI (`~/vault/tools/life`,
   `life --help`); agents call it. The server never writes data. Its only vault writes are
-  notes Pranav saves from the phone (`src/notes.rs`: `*.md` under me/, daily/, reminders/, committed alone and
+  notes Pranav saves from the phone (`src/notes.rs`: `*.md` under me/, daily/, reminders/, quests/, committed alone and
   pushed; approved by Pranav 2026-12-23).
 - **Read path:** `life export` gives the whole state as JSON (schema, score, days, events, weeks). The dashboard
   template is `~/vault/tools/dashboard.html` (data replaces the literal `/*__LIFE_DATA__*/null`; fonts in
@@ -156,7 +156,7 @@ Known gaps and ideas:
   vault dashboard. Pranav chose this.
 - 2026-12-23: Reminders are computed by the server (`due`), shown once per key by the phone, to leslie's rules.
 - 2026-12-23: Vault notes in the app (Pranav asked from his phone; he confirmed in tim-oracle's session). Spec by
-  bruce: only `*.md` under me/, daily/, reminders/; hash-checked saves (409 when stale); atomic write; commit only
+  bruce: only `*.md` under me/, daily/, reminders/ (quests/ added 2026-12-25, Pranav approved); hash-checked saves (409 when stale); atomic write; commit only
   that path; push; one lock over write and git; leslie told of me/plan.md and me/story.md saves (path and commit
   only). Edit only, no new files. Nothing cached on the phone; notes screens hidden from the recents thumbnail.
 - 2026-12-23: Urge surfing in the app. The `urge` kind, the list and the advice are leslie's (`~/vault/me/urges.json`,
