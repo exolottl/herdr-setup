@@ -45,6 +45,8 @@ them as a coach, not as therapy.
 - **If-then plan** (implementation intention) for tomorrow's likely obstacle: "If <obstacle>, then I <small action>."
   Write it on the `## Tomorrow` line of the daily file.
 - **WOOP** (wish, outcome, obstacle, plan), monthly: see `monthly`.
+- **Mindfulness and non-duality** (`me/practice.md`): noting, RAIN, awareness pointers. Never as therapy; watch for
+  spiritual bypassing (using "just awareness" to skip a feeling, a slip or a real problem that needs a plan or help).
 - From NLP, only the parts with evidence: picturing the process together with its obstacles (not only the outcome),
   and reframing. No anchoring or other NLP techniques, and never present NLP as therapy.
 

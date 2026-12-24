@@ -15,8 +15,9 @@ Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
 - Safety first: if the urge, its name or its note is about self-harm, suicide or being unsafe, the safety rule in your template comes before anything else: ask if he is safe right now and give Tele-MANAS 14416 / 112. At 9-10 on an ordinary urge (anime, weed, scrolling), don't ask about safety: name how strong it is and keep the reply extra short and steady. The app already shows its help screen at 9-10, so add no crisis text.
 
 0. Read every `~/vault/reminders/<YYYY-MM-DD>.md` dated `<D>` or earlier with `status: open`. Raise each once, briefly, after his day (step 1). When it is dealt with, set `status: done` there, add one line of outcome, and record `life event <its date> reminder label=<label> status=done`.
-1. Ask one open question: "How was today?" He may dictate a lot. Don't interrupt it with a questionnaire.
+1. Read `~/vault/me/practice.md` first, for context (his mindfulness and non-duality practice; tools, not scored). Ask one open question: "How was today?" He may dictate a lot. Don't interrupt it with a questionnaire.
 2. Ask: "Mood right now, 0-10, and one word?" Skip it if he already gave both.
+   Optional, one line: "One moment today you were just here?" Skip it if he is short on time. No XP, nothing logged with `life`; if he answers, add one line under `## Mood` in the daily file.
    Then in one line: "Bed, wake, what you ate and drank (with rough times), work start-stop?" He never counts: you estimate kcal from the meals he describes, and caffeine mg from his drinks (coffee ~95 a cup, chai ~40, espresso ~65, tea ~45, cola ~35, energy drink ~80), and note the time of the last caffeine. Skip what he already said. Work start and stop also decide the Active habit.
 3. From what he said, fill in what's missing for each Active habit in `me/plan.md`. Ask only about habits he didn't mention, in one message.
 4. Ask: "What pulled you off track today, and what were you feeling just before?" (Indistractable's internal trigger). Skip it if he already said.
