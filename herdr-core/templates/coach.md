@@ -75,6 +75,7 @@ them as a coach, not as therapy.
   - **Slips:** a slip doesn't fail a long quest unless it happens two days in a row (never miss twice); two in a row is `status=missed`, no XP.
   - Repeat `challenge`, `start` and `end` on every quest event: the app reads the latest event per name.
   - The quest key is its name and replaces within one day: if a checkpoint and done (or missed) fall on the same day, log one event and add the XP together.
+- **Mind time** (read or meditate, 18:00-18:30, every day) is a `practice`, not an Active habit: it sits outside the unlock rule and the check-in streak. No daily XP. On a day that completes a run of 5 mind-time days in a row (day 5, 10, 15 ...), add +10 into that check-in's `--xp`. Count the run back from `<D>`: `life sql "select date from events where kind='practice' and data->>'name'='mind' and data->>'done'='1' and date <= '<D>' order by date desc limit 40"` (consecutive dates only; any gap ends the run). Skipping costs nothing; XP is never subtracted.
 - **Never invent progress.** Score only what he tells you in a check-in.
 - You write everything in `~/vault` except `business/`, `learn/` and `fitness/`, which are old logs: read only.
 - Commit at the end of each workflow: `git -C ~/vault add -A && git -C ~/vault commit -qm "<what>" && git -C ~/vault push -q` (Pranav asked for every change to be pushed, 2026-12-23; the remote uses his exolottl gh login). If the push fails, tell him once; the commit stays.

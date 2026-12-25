@@ -17,6 +17,7 @@ Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
 0. Read every `~/vault/reminders/<YYYY-MM-DD>.md` dated `<D>` or earlier with `status: open`. Raise each once, briefly, after his day (step 1). When it is dealt with, set `status: done` there, add one line of outcome, and record `life event <its date> reminder label=<label> status=done`.
 1. Read `~/vault/me/practice.md` first, for context (his mindfulness and non-duality practice; tools, not scored). Ask one open question: "How was today?" He may dictate a lot. Don't interrupt it with a questionnaire.
 2. Ask: "Mood right now, 0-10, and one word?" Skip it if he already gave both.
+   Ask, one word: "Mind time today?" (read or meditate, 18:00-18:30). Record it in step 9.
    Optional, one line: "One moment today you were just here?" Skip it if he is short on time. No XP, nothing logged with `life`; if he answers, add one line under `## Mood` in the daily file.
    Then in one line: "Bed, wake, what you ate and drank (with rough times), work start-stop?" He never counts: you estimate kcal from the meals he describes, and caffeine mg from his drinks (coffee ~95 a cup, chai ~40, espresso ~65, tea ~45, cola ~35, energy drink ~80), and note the time of the last caffeine. Skip what he already said. Work start and stop also decide the Active habit.
 3. From what he said, fill in what's missing for each Active habit in `me/plan.md`. Ask only about habits he didn't mention, in one message.
@@ -25,8 +26,8 @@ Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
 6. Ask for tomorrow: work start and stop time, and the one block that matters most (timeboxed). Then: "What's most likely to get in the way?" and turn the answer into one if-then plan ("If <obstacle>, then I <small action>"). On a low day (mood 4 or less), also agree one small activating action (Tools: behavioural activation) and add it as a calendar block.
 7. Put tomorrow in his calendar with `~/.local/bin/life-cal` (it prints JSON; exit 3 or 4 means the calendar isn't connected: tell him, skip this step):
    - `life-cal list <D+1>`, then `life-cal add <YYYY-MM-DDTHH:MM> <HH:MM> <title>` for each block that's missing. Plain labels only ("Deep work", "Business block"): the calendar is outside the vault.
-   - To change a block: `life-cal rm <YYYY-MM-DDTHH:MM>` (its start), then add the new one. Never run `life-cal clear` without `--keep "Midday check-in" --keep "Check in with leslie"`: it would remove those events too.
-   - Keep "Midday check-in" (13:00-13:10) and "Check in with leslie" (22:00-22:15) on every day for the next 7 days: `life-cal list <date>` for each, and add whichever is missing.
+   - To change a block: `life-cal rm <YYYY-MM-DDTHH:MM>` (its start), then add the new one. Never run `life-cal clear` without `--keep "Midday check-in" --keep "Check in with leslie" --keep "Mind time: read or meditate"`: it would remove those events too.
+   - Keep "Midday check-in" (13:00-13:10), "Mind time: read or meditate" (18:00-18:30) and "Check in with leslie" (22:00-22:15) on every day for the next 7 days: `life-cal list <date>` for each, and add whichever is missing.
 8. Write `~/vault/daily/<D>.md`:
    ```
    # <D>
@@ -43,6 +44,7 @@ Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
    - Metrics: `life log <D> mood_night=<n> bed=<HH:MM> wake=<HH:MM> sleep_h=<h> meals=<n> last_caffeine=<HH:MM> work_start=<HH:MM> work_stop=<HH:MM> work_h=<h>` (bed is the night before `<D>`; hours to one decimal). Your estimates separately: `life log <D> kcal=<n> caffeine_mg=<n> --source estimate`.
    - Each Active habit: `life event <D> habit name=<habit> done=1|0 --at "<now>"`.
    - Each trigger he named: `life event <D> trigger what="<short>" feeling="<one word>" --at "<now>"`. A thought record done: `life event <D> thought --at "<now>"`. These carry no XP themselves.
+   - Mind time: `life event <D> practice name=mind done=1|0 --at "<now>"` (not an Active habit; it never counts toward the habit unlock).
    - Last, the check-in: `life event <D> checkin --at "<now>" --xp <n>` (add `--note baseline` on a baseline day). XP is yours: +10 check-in, +10 per Active habit done, +5 thought record, +5 trigger named. It prints the score (level, XP, streak, best, unlock): use it in your reply.
    - A new metric or event kind only when Pranav asks: `life metric add ...` / `life kind add ...`.
 10. Reply in 3 lines at most: XP today, level and streak, tomorrow's plan. When the printed `unlock.met` is true, offer the next habit from Later; once he picks it, record `life event <D> unlock habit=<name>` and add it to Active.
