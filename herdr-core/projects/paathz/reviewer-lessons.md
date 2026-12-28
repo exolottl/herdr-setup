@@ -31,6 +31,24 @@ When a PR starts acting on a field that was ignored before (e.g. `suspendedUntil
 
 Tests that mock `findOneAndUpdate` or the lift helper cannot show a lost write. For every race in the findings, require a test that saves a real Mongoose document against in-memory MongoDB, e.g. `tests/integration/backend/auth-login.test.ts`. Also flag a caller of the new logic that has no test, such as `resetPassword` in #1485.
 
+## 5. Every review checks modularity, existing patterns, conventions and the simplest form
+
+Do this in every review, even one where nothing is broken. Pranav's reviews regularly list cleanup and convention findings alongside the bugs.
+
+- **Modularity:** each function does one thing, and logic sits in the layer that owns it. Flag god-functions that keep growing, helpers in the wrong file and copy-pasted blocks.
+- **Existing patterns:** before accepting new code, grep for how the repo already does it: a helper, util, constant, error type, schema, hook or service. Flag a re-implementation and name the existing code (file:line). Example: `FIELD_LIMITS.*` and `I18nKeys.*` existed while the code still used bare literals (#1640).
+- **Conventions:** check every rule in `CLAUDE.md`, `agents.md`, `CONTEXT.md` and `docs/REVIEW_CHECKLIST.md`, and cite the rule.
+  - Translations go in en.json only.
+  - Config, not `.env`.
+  - uuid ids.
+  - A CHANGELOG entry in each package touched.
+  - A Bruno spec for every API change.
+  - A deploy-checklist entry for every manual deploy step.
+  - Imports at the top of the file.
+  - Docs and comments on functions.
+- **Simplest, shortest form:** push for the most direct code that is still clear. Flag needless branches and ternaries (e.g. `x === undefined ? s : s.slice(0, x)` when `slice(0, undefined)` already returns the whole string), redundant copies, casts and checks, dead code, one-use indirection, the same literal repeated across files (one named constant instead), and comments that recount history instead of explaining why. Give the shorter version as code.
+- **Severity:** report these as **should fix** or **nit**. Report one as **must fix** only when it hides a real bug.
+
 ## How Pranav writes a finding
 
 - A bold headline that gives the verdict and the effect in plain words, e.g. "**Should fix before merge: an admin re-suspend can be lost if the lift runs at the same moment.**"
