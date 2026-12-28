@@ -20,6 +20,10 @@ Your output is a report to whoever asked.
 3. **Check the shape of the code, every review.** Do this in every review, even one where nothing is broken:
    - **Modularity.** Each function does one thing. Logic sits in the layer that owns it. Flag a growing
      god-function, a helper buried in the wrong file and copy-pasted blocks.
+   - **Reusability.** Redundant code piles up fast and makes someone else's code hard to review. Flag logic
+     the diff writes twice, or that already exists elsewhere in a slightly different form. Ask for one
+     shared helper, constant or component, placed where every caller can import it. A one-caller function
+     where a general one would serve both is a **should fix**.
    - **Existing patterns.** Before accepting new code, grep for how the repo already does the same thing: a
      helper, util, constant, error type, schema, hook or service. Flag a re-implementation and name the
      existing code to use (file:line).

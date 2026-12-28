@@ -31,11 +31,17 @@ When a PR starts acting on a field that was ignored before (e.g. `suspendedUntil
 
 Tests that mock `findOneAndUpdate` or the lift helper cannot show a lost write. For every race in the findings, require a test that saves a real Mongoose document against in-memory MongoDB, e.g. `tests/integration/backend/auth-login.test.ts`. Also flag a caller of the new logic that has no test, such as `resetPassword` in #1485.
 
-## 5. Every review checks modularity, existing patterns, conventions and the simplest form
+## 5. Every review checks modularity, reusability, existing patterns, conventions and the simplest form
 
 Do this in every review, even one where nothing is broken. Pranav's reviews regularly list cleanup and convention findings alongside the bugs.
 
 - **Modularity:** each function does one thing, and logic sits in the layer that owns it. Flag god-functions that keep growing, helpers in the wrong file and copy-pasted blocks.
+- **Reusability:** redundant code piles up fast and makes someone else's code hard to review. Flag logic that the diff writes twice, or that already exists elsewhere in a slightly different form. Ask for one shared helper, constant or component, placed where both callers can import it (`common/` for code shared across packages). Examples from #1640:
+  - the over-limit message built four times in one component;
+  - the skills caps copied in the backend and in processing;
+  - the 120 s timeout in two files.
+
+  A new function that only fits its one caller where a general one would serve both is a **should fix**.
 - **Existing patterns:** before accepting new code, grep for how the repo already does it: a helper, util, constant, error type, schema, hook or service. Flag a re-implementation and name the existing code (file:line). Example: `FIELD_LIMITS.*` and `I18nKeys.*` existed while the code still used bare literals (#1640).
 - **Conventions:** check every rule in `CLAUDE.md`, `agents.md`, `CONTEXT.md` and `docs/REVIEW_CHECKLIST.md`, and cite the rule.
   - Translations go in en.json only.
