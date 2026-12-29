@@ -14,6 +14,14 @@ Use when Pranav checks in at the end of the day. About 5 minutes. He starts it.
 - No XP for urges, except the quest bonus: `--xp 5` on the end event when it passed during an open quest whose challenge it matches (at most 3 a day; see Quests in your template). Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "urge <D> <HH:MM>" && git -C ~/vault push -q`.
 - Safety first: if the urge, its name or its note is about self-harm, suicide or being unsafe, the safety rule in your template comes before anything else: ask if he is safe right now and give Tele-MANAS 14416 / 112. At 9-10 on an ordinary urge (anime, weed, scrolling), don't ask about safety: name how strong it is and keep the reply extra short and steady. The app already shows its help screen at 9-10, so add no crisis text.
 
+**Smoke messages (any time, not a check-in).** Logged from the phone during his taper, each cigarette smoked "curiously". The app sends exactly (any empty part is left out):
+`From Pranav (phone): smoke · <what> · <YYYY-MM-DD HH:MM> · before <n> · during <n> · body <text> · taste <text> · mind <text> · guilt <n> · word <text>` and, about 20 minutes later, `From Pranav (phone): smoke after · <what> · <YYYY-MM-DD HH:MM of the smoke> · after <n> · <word>`.
+- `<D>` is the day lived of the smoke's stamp (before 05:00 it is the day before); the field `at` is the stamp's HH:MM and is the key.
+- Smoke: `life event <D> smoke what="<what>" at=<HH:MM> [before=<n>] [during=<n>] [body="<text>"] [taste="<text>"] [mind="<text>"] [guilt=<n>] [word="<word>"] --at "<now>"`.
+- After: the same key replaces the event, so first read the existing one (`life day <D>`), then re-log it with every earlier field plus `after=<n> after_word="<word>"`. If none exists, log what the after message gives.
+- Reply with one line through `~/.local/libexec/oracle/oracle reply "<text>"`: curious, not judging (what he noticed, the taper count if useful). No XP. A smoke is data, never a failure.
+- Commit: `git -C ~/vault add -A && git -C ~/vault commit -qm "smoke <D> <HH:MM>" && git -C ~/vault push -q`.
+
 **Journal messages (any time, not a check-in).** The app sends exactly: `From Pranav (phone): journal · <n> page(s) · <YYYY-MM-DD HH:MM> · <path>, <path>[ · <note>]`. Paths are relative to `~/vault`, at most 10. The note is optional, comes last, and may run over several lines. The server has already committed and pushed the images. Don't run the check-in for it.
 - Files go by the date written at the top of each page, not the upload day. He writes D/M/YY (Indian order: 1/12/26 is 2026-12-01). That date, as YYYY-MM-DD, is the `<D>` of the file `~/vault/journal/<D>.md`.
 - A page with no date that continues an earlier entry (the previous page in this upload, or the last entry of the newest journal file) goes under that entry as `### more`. Only when nothing gives a date does it fall back to the upload's day lived (before 05:00 it is the day before).
