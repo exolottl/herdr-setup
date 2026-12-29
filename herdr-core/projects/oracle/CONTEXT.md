@@ -37,6 +37,8 @@ Read `CLAUDE.md` first (routes, settings, checks, rules). Then:
   - `chat.rs`: the chat thread with leslie (`~/.local/state/oracle/chat.jsonl`, 0600), `GET /api/chat`, and the
     `oracle reply "<text>"` CLI leslie answers with. Rejects arguments starting with `-`. Keeps the last 30 days
     or 500 messages, whichever is smaller.
+  - `GET /api/app`: `{version_code, version_name, sha256, size}` of the served APK, read from
+    `android/dist/oracle-widget.json` next to it; the phone app uses it to update itself. Read-only.
   - `tests/app.rs` uses a fake `life` and a fake `hc`, so nothing reaches leslie.
 - `assets/checkin.html`: the web check-in bar. It reloads on SSE, on return after 30s or more hidden, and on SSE
   reconnect, because Android pauses the stream in the background.
