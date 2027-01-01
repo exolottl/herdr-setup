@@ -1,0 +1,39 @@
+{
+  "name": "stridton",
+  "root": "~/Projects/personal/enquiry-to-paid",
+  "space": "Stridton",
+  "autostart": false,
+  "repos": {
+    "enquiry-to-paid": {
+      "path": "~/Projects/personal/enquiry-to-paid",
+      "kind": "dev",
+      "stack": [
+        "static html/css/js",
+        "python build (tools/build.py)",
+        "Cloudflare Pages"
+      ],
+      "check": {
+        "build": "python3 tools/build.py",
+        "note": "Stridton (Pranav's AI services company) website: turns a business's existing enquiries into paid customers. Live draft https://stridton.pages.dev, deployed with tools/deploy.sh (Cloudflare Pages project stridton; npx wrangler login once). Search engines blocked in _headers until launch. Home page is index.html; every other page plus header/footer comes from tools/build.py. Facts and forbidden claims in PRODUCT.md, figures in RESEARCH.md. Business notes in ~/vault/business/ (agents read only that folder). Commits, pushes and deploys only when Pranav asks; push to exolottl/enquiry-to-paid with the exolottl gh token."
+      },
+      "base": "main",
+      "bases": [
+        "main"
+      ],
+      "github": "exolottl/enquiry-to-paid",
+      "docs": [
+        "README.md",
+        "PRODUCT.md",
+        "RESEARCH.md"
+      ]
+    }
+  },
+  "agents": [
+    {
+      "name": "dick-stridton",
+      "role": "frontend",
+      "repo": "enquiry-to-paid",
+      "tab": "site"
+    }
+  ]
+}
