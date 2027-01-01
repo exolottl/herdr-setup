@@ -1,11 +1,11 @@
 {
   "name": "reel-guard",
-  "root": "~/Projects/work/personal/reel-guard",
+  "root": "~/Projects/personal/reel-guard",
   "space": "Blackgate",
   "autostart": false,
   "repos": {
     "reel-guard": {
-      "path": "~/Projects/work/personal/reel-guard",
+      "path": "~/Projects/personal/reel-guard",
       "kind": "dev",
       "stack": [
         "android/kotlin (gradle)"

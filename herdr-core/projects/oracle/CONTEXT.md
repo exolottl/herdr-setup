@@ -20,7 +20,7 @@ Tailscale (`tailscale serve`, HTTPS on his tailnet): no public URL, no Cloudflar
 - **Never:** run shell commands from request input, expose anything beyond the tailnet, log check-in text, or copy
   vault text into the repo. Mental-health data: treat every byte as private. No vault text in any notification.
 
-## Repo map (`~/Projects/work/personal/oracle`, GitHub `exolottl/oracle`, private)
+## Repo map (`~/Projects/personal/oracle`, GitHub `exolottl/oracle`, private)
 
 Read `CLAUDE.md` first (routes, settings, checks, rules). Then:
 
@@ -73,7 +73,7 @@ Read `CLAUDE.md` first (routes, settings, checks, rules). Then:
   - cargo is under rustup: `export PATH="$(dirname $(rustup which cargo)):$PATH"`.
   - Android: `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home`,
     `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`, `gradle` on PATH.
-- **Dev:** `hc-team serve oracle --project oracle --cwd ~/Projects/work/personal/oracle -- env ORACLE_ADDR=127.0.0.1:8485 cargo run`.
+- **Dev:** `hc-team serve oracle --project oracle --cwd ~/Projects/personal/oracle -- env ORACLE_ADDR=127.0.0.1:8485 cargo run`.
   Never on 8484, never in the background.
 - **Live:** bruce's launchd runs a pinned copy, `~/.local/libexec/oracle/oracle`, on 127.0.0.1:8484.
   - To ship the server: run the checks, `cargo build --release`, then `hc send bruce` to re-pin.
@@ -143,7 +143,7 @@ Known gaps and ideas:
 | Agent | Role | Owns |
 | --- | --- | --- |
 | alfred-oracle | lead | keeps this file current; plans the work |
-| damian-oracle | dev | ~/Projects/work/personal/oracle (server and android/) |
+| damian-oracle | dev | ~/Projects/personal/oracle (server and android/) |
 | leslie (life) | coach | the data, the workflows and the reminder rules; ask it before relying on anything new |
 | bruce | machine | Tailscale, launchd, the pinned binary, the life CLI, the dashboard template and DESIGN.md |
 

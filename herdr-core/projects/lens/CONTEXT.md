@@ -12,7 +12,7 @@ tokens. The goal is an architecture co-pilot (roadmap: issue #26, Moonshots epic
 
 ## Repos
 
-- **herdr-lens** (python/uv + herdr mod JS): ~/Projects/work/personal/herdr-lens.
+- **herdr-lens** (python/uv + herdr mod JS): ~/Projects/personal/herdr-lens.
   - Public repo exolottl/herdr-lens, MIT. PRs go into `main`.
 
 ## Who owns what
@@ -40,7 +40,7 @@ Read `AGENTS.md` (rules, layout, where new work goes) and `docs/architecture.md`
 - Before a PR:
   1. `uv run ruff check .`
   2. `uv run pytest`
-  3. `herdr-app check ~/Projects/work/personal/herdr-lens`, if the mod changed
+  3. `herdr-app check ~/Projects/personal/herdr-lens`, if the mod changed
 - New detection needs a fixture repo test plus a test that it isn't detected falsely.
 - Screenshots, fixtures and issue text come from public repos only. Never from Paathz or Revspot code.
 

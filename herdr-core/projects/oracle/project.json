@@ -1,11 +1,11 @@
 {
   "name": "oracle",
-  "root": "~/Projects/work/personal/oracle",
+  "root": "~/Projects/personal/oracle",
   "space": "Oracle",
   "autostart": false,
   "repos": {
     "oracle": {
-      "path": "~/Projects/work/personal/oracle",
+      "path": "~/Projects/personal/oracle",
       "kind": "dev",
       "stack": [
         "rust",
@@ -34,7 +34,7 @@
     {
       "name": "alfred-oracle",
       "role": "lead",
-      "cwd": "~/Projects/work/personal/oracle",
+      "cwd": "~/Projects/personal/oracle",
       "tab": "Lead"
     },
     {

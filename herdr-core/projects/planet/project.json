@@ -1,11 +1,11 @@
 {
   "name": "planet",
-  "root": "~/Projects/work/personal/planet-sim",
+  "root": "~/Projects/personal/planet-sim",
   "space": "Planet",
   "autostart": false,
   "repos": {
     "planet-sim": {
-      "path": "~/Projects/work/personal/planet-sim",
+      "path": "~/Projects/personal/planet-sim",
       "kind": "dev",
       "stack": [
         "rust/cargo",
@@ -32,7 +32,7 @@
     {
       "name": "alfred-planet",
       "role": "lead",
-      "cwd": "~/Projects/work/personal/planet-sim",
+      "cwd": "~/Projects/personal/planet-sim",
       "tab": "Lead"
     },
     {
