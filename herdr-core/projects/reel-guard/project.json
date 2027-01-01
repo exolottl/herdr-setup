@@ -1,0 +1,33 @@
+{
+  "name": "reel-guard",
+  "root": "~/Projects/work/personal/reel-guard",
+  "space": "Blackgate",
+  "autostart": false,
+  "repos": {
+    "reel-guard": {
+      "path": "~/Projects/work/personal/reel-guard",
+      "kind": "dev",
+      "stack": [
+        "android/kotlin (gradle)"
+      ],
+      "check": {
+        "test": "JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ANDROID_HOME=/opt/homebrew/share/android-commandlinetools gradle testDebugUnitTest --console=plain",
+        "lint": "JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ANDROID_HOME=/opt/homebrew/share/android-commandlinetools gradle lintDebug --console=plain",
+        "build": "./build-apk.sh",
+        "note": "Pranav's Android app that blocks Instagram Reels while keeping DMs, stories and the feed. Sideloaded debug APK, no Play Store. Same Android toolchain as oracle (openjdk@17, brew android-commandlinetools, system gradle). Commits and pushes only when Pranav asks; no GitHub remote yet."
+      },
+      "base": "main",
+      "bases": [
+        "main"
+      ]
+    }
+  },
+  "agents": [
+    {
+      "name": "damian-reel-guard",
+      "role": "dev",
+      "repo": "reel-guard",
+      "tab": "reel-guard"
+    }
+  ]
+}
