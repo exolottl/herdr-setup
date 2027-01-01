@@ -30,6 +30,12 @@
   },
   "agents": [
     {
+      "name": "alfred-stridton",
+      "role": "lead",
+      "cwd": "~/Projects/personal/enquiry-to-paid",
+      "tab": "Lead"
+    },
+    {
       "name": "dick-stridton",
       "role": "frontend",
       "repo": "enquiry-to-paid",
