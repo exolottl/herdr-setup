@@ -14,6 +14,7 @@ custom work.
   exolottl/enquiry-to-paid, branch `main`. Start with README.md, PRODUCT.md (confirmed facts, what must never
   be claimed) and RESEARCH.md (source and limits of every public figure).
 - Live draft: https://stridton.pages.dev (Cloudflare Pages project `stridton`, `tools/deploy.sh`).
+- Blog: posts live in Sanity (project `f8gpf6jb`, public dataset `production`), edited at https://stridton.sanity.studio. `src/lib/posts.js` reads them at build time; the editor's code is in `studio/`.
 - Business notes: ~/vault/business/ (read only that folder of the vault).
 
 ## Still open (2027-01-02)
